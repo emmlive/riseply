@@ -73,11 +73,11 @@ def _messages_out(db: Session, rows: list[models.CareerCoachMessage]) -> list[sc
     out = []
     for m in rows:
         text, items = library_service.resolve(m.content or "", by_id)
-        text, visual = visuals_service.extract(text)
+        text, visual, after = visuals_service.extract_placed(text)
         out.append(schemas.CareerCoachMessageOut(
             id=m.id, role=m.role, content=text, created_at=m.created_at,
             resources=[schemas.LibraryItemOut.model_validate(i) for i in items],
-            visual=visual,
+            visual=visual, visual_after=after if visual else None,
             delivery=_delivery_of(m),
         ))
     return out

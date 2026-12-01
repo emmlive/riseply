@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { CareerCoachVisual } from "@/lib/api";
+import { NetworkPicture, SequencePicture } from "@/components/NetworkDiagram";
 
 // Draws a diagram the Career Coach produced while teaching. The coach
 // supplies structured data only; everything here is plain React text
 // nodes (so any markup in a label is shown inertly, never executed) and
-// theme-variable CSS. Seven shapes: flow (ordered steps), cycle (steps that
+// theme-variable CSS. Nine shapes (the last two, network and sequence, are in NetworkDiagram.tsx): flow (ordered steps), cycle (steps that
 // loop back), compare (table), map (center idea with branches), matrix (a
 // 2x2 grid), layers (a stack or pyramid) and chart (bars of numbers). Items
 // may carry one emoji icon, which is decoration only.
@@ -154,6 +155,9 @@ export default function VisualDiagram({ visual, focus = -1 }: { visual: CareerCo
           </table>
         </div>
       )}
+
+      {visual.kind === "network" && <NetworkPicture visual={visual} focus={focus} />}
+      {visual.kind === "sequence" && <SequencePicture visual={visual} focus={focus} />}
 
       {visual.kind === "map" && (
         <div>

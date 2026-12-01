@@ -1395,6 +1395,7 @@ textarea.cc-input { resize: vertical; }
 .wb-tray i:nth-child(2) { background: #2457c5; }
 .wb-tray i:nth-child(3) { background: #d1342f; }
 .wb-tray i:nth-child(4) { background: #1f8a4c; }
+.cc-inline-visual { display: block; white-space: normal; margin: 6px 0; }
 .wb-draw { animation: wb-write 0.55s ease-out both; animation-delay: calc(var(--i, 0) * 0.5s); }
 .wb-fade { animation: wb-appear 0.5s ease-out both; animation-delay: calc(var(--i, 0) * 0.4s); }
 @keyframes wb-write { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(-4px -4px -4px -4px); } }

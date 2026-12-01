@@ -80,7 +80,94 @@ def _clean(data: dict) -> dict:
             bars.append({"label": _clip_str(b.get("label"), 80), "value": _num(b.get("value")), "icon": _icon(b.get("icon"))})
     out["bars"] = bars
     out["unit"] = _clip_str(data.get("unit"), 20)
+    _clean_network(data, out)
     return out
+
+
+_TYPES = set(schemas.NODE_TYPES.split("|"))
+_TRUST = {"", "untrusted", "dmz", "trusted", "restricted"}
+
+
+def _type(v) -> str:
+    t = str(v or "").strip().lower().replace(" ", "").replace("-", "").replace("_", "")
+    t = {"loadbalancer": "loadbalancer", "lb": "loadbalancer", "db": "database", "web": "server",
+         "webserver": "server", "phone": "mobile", "client": "laptop", "pc": "laptop", "users": "user",
+         "monitoring": "monitor", "siem": "monitor", "ids": "monitor", "ips": "monitor", "dns": "server",
+         "auth": "identity", "idp": "identity", "ad": "identity", "cdn": "cloud", "vpc": "cloud",
+         "apigateway": "gateway"}.get(t, t)
+    return t if t in _TYPES else "generic"
+
+
+def _ref(v) -> str:
+    return re.sub(r"[^a-z0-9_]", "", str(v or "").strip().lower())[:24]
+
+
+def _clean_network(data: dict, out: dict) -> None:
+    """Zones with devices + links (network), or actors + messages (sequence).
+    Ids are normalised so a link may name a device by id OR by its label; a
+    link to something that isn't drawn is dropped rather than failing."""
+    zones, seen = [], {}
+    for z in (data.get("zones") or [])[:5]:
+        if not isinstance(z, dict) or not z.get("label"):
+            continue
+        nodes = []
+        for n in (z.get("nodes") or [])[:6]:
+            if not isinstance(n, dict) or not n.get("label"):
+                continue
+            nid = _ref(n.get("id")) or _ref(n.get("label")) or f"n{len(seen)}"
+            if nid in seen:
+                nid = f"{nid[:20]}{len(seen)}"
+            node = {"id": nid, "label": _clip_str(n.get("label"), 60), "type": _type(n.get("type")),
+                    "boundary": bool(n.get("boundary"))}
+            seen[nid] = node
+            seen.setdefault("label:" + _ref(n.get("label")), node)
+            nodes.append(node)
+        trust = str(z.get("trust") or "").strip().lower()
+        zones.append({"label": _clip_str(z.get("label"), 60), "trust": trust if trust in _TRUST else "", "nodes": nodes})
+    out["zones"] = zones
+
+    def resolve(v, known):
+        r = _ref(v)
+        hit = known.get(r) or known.get("label:" + r)
+        return hit["id"] if hit else None
+
+    links = []
+    for l in (data.get("links") or [])[:14]:
+        if not isinstance(l, dict):
+            continue
+        a, b = resolve(l.get("from"), seen), resolve(l.get("to"), seen)
+        if not a or not b or a == b:
+            continue
+        d = str(l.get("direction") or "one").lower()
+        st = str(l.get("style") or "solid").lower()
+        links.append({"from": a, "to": b, "label": _clip_str(l.get("label"), 40),
+                      "direction": d if d in ("one", "both", "none") else "one",
+                      "style": st if st in ("solid", "dashed") else "solid"})
+    out["links"] = links
+
+    actors, known = [], {}
+    for a in (data.get("actors") or [])[:5]:
+        if not isinstance(a, dict) or not a.get("label"):
+            continue
+        aid = _ref(a.get("id")) or _ref(a.get("label")) or f"a{len(actors)}"
+        if aid in known:
+            aid = f"{aid[:20]}{len(actors)}"
+        actor = {"id": aid, "label": _clip_str(a.get("label"), 40), "type": _type(a.get("type"))}
+        known[aid] = actor
+        known.setdefault("label:" + _ref(a.get("label")), actor)
+        actors.append(actor)
+    out["actors"] = actors
+    msgs = []
+    for m in (data.get("messages") or [])[:12]:
+        if not isinstance(m, dict):
+            continue
+        a, b = resolve(m.get("from"), known), resolve(m.get("to"), known)
+        if not a or not b:
+            continue
+        st = str(m.get("style") or "solid").lower()
+        msgs.append({"from": a, "to": b, "label": _clip_str(m.get("label"), 60),
+                     "style": st if st in ("solid", "dashed") else "solid"})
+    out["messages"] = msgs
 
 
 def _parse(raw: str) -> schemas.VisualOut | None:
@@ -104,6 +191,10 @@ def _parse(raw: str) -> schemas.VisualOut | None:
         return None
     if v.kind == "map" and (not v.center or not v.branches):
         return None
+    if v.kind == "network" and (sum(len(z.nodes) for z in v.zones) < 2 or not v.links):
+        return None
+    if v.kind == "sequence" and (len(v.actors) < 2 or not v.messages):
+        return None
     return v
 
 
@@ -119,22 +210,54 @@ def sanitize(text: str) -> str:
         if not v:
             return ""
         kept["done"] = True
-        return "[[visual]]" + json.dumps(v.model_dump(), ensure_ascii=False) + "[[/visual]]"
+        return "[[visual]]" + json.dumps(v.model_dump(by_alias=True), ensure_ascii=False) + "[[/visual]]"
 
     return _OPEN_TAIL_RE.sub("", BLOCK_RE.sub(swap, text)).strip()
 
 
+_INTRO_RE = re.compile(
+    r"(here(?:'s|\u2019s| is| are)\b[^\n]{0,80}\b(?:diagram|picture|sketch|map|chart|map|drawing|board|looks? like)"
+    r"|let me (?:sketch|draw|show|map)[^\n]{0,80}"
+    r"|(?:sketch|draw)(?:ing)? (?:this|it|that) out"
+    r"|(?:this|the) (?:diagram|picture|sketch) (?:shows|below))",
+    re.IGNORECASE)
+
+
+def _tidy(t: str) -> str:
+    t = re.sub(r"[ \t]{2,}", " ", t)
+    return re.sub(r"\n{3,}", "\n\n", t).strip()
+
+
 def extract(text: str) -> tuple[str, schemas.VisualOut | None]:
     """Read-time: (text with diagram blocks removed, first valid diagram)."""
-    visual = None
+    clean, visual, _ = extract_placed(text)
+    return clean, visual
+
+
+def extract_placed(text: str) -> tuple[str, schemas.VisualOut | None, int | None]:
+    """Like extract, plus WHERE the picture goes: the index of the line of the
+    cleaned text it should follow. The coach writes the block right after the
+    sentence that introduces it ("Here's what the diagram looks like"), so
+    that spot is kept. A block with no text before it falls back to the
+    introducing sentence, and when neither exists the picture simply goes at
+    the end (None)."""
+    visual, hit = None, None
     for m in BLOCK_RE.finditer(text):
         visual = _parse(m.group(1))
         if visual:
+            hit = m
             break
-    clean = _OPEN_TAIL_RE.sub("", BLOCK_RE.sub("", text))
-    clean = re.sub(r"[ \t]{2,}", " ", clean)
-    clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
-    return clean, visual
+    prefix = _tidy(_OPEN_TAIL_RE.sub("", BLOCK_RE.sub("", text[:hit.start()]))) if hit else ""
+    clean = _tidy(_OPEN_TAIL_RE.sub("", BLOCK_RE.sub("", text)))
+    if not visual:
+        return clean, None, None
+    lines = clean.split("\n")
+    after = len(prefix.split("\n")) - 1 if prefix else None
+    if after is None:
+        after = next((i for i, ln in enumerate(lines) if _INTRO_RE.search(ln)), None)
+    if after is not None and after >= len(lines) - 1:
+        after = None            # already at the end: no special placement
+    return clean, visual, after
 
 
 _FORMAT = """DIAGRAMS AND PICTURES: you can draw ONE small diagram per reply by writing
@@ -148,8 +271,11 @@ carries the structure. Your words explain WHY each part matters.
 Use it when a picture genuinely helps -- a process, a loop, a comparison,
 how parts relate, a priority grid, a hierarchy, or a few numbers -- and
 ALWAYS also explain the idea in words, because the diagram may not display
-for everyone. Write the [[visual]] block FIRST in your reply, before the
-words, and keep it compact, so a long reply can never cut it off. Formats (pick the one that fits):
+for everyone. PLACEMENT: say ONE short sentence that introduces the picture ("Here's what
+the diagram looks like:") and put the [[visual]] block on its OWN line right
+after it, then explain in words below it. The picture appears exactly there,
+so do not describe it before it shows. Keep the block compact. Formats (pick
+the one that fits):
   [[visual]]{"kind":"flow","title":"...","steps":[{"label":"short step","detail":"one line","icon":"🔍"}, ...]}[[/visual]]
   [[visual]]{"kind":"cycle","title":"...","steps":[{"label":"step that leads to the next","detail":"one line"}, ...]}[[/visual]]
   [[visual]]{"kind":"compare","title":"...","columns":["A","B"],"rows":[{"label":"row","cells":["for A","for B"]}, ...]}[[/visual]]
@@ -157,6 +283,20 @@ words, and keep it compact, so a long reply can never cut it off. Formats (pick 
   [[visual]]{"kind":"matrix","title":"...","axes":["horizontal axis","vertical axis"],"quadrants":[{"label":"top-left","items":["short"]},{"label":"top-right","items":[]},{"label":"bottom-left","items":[]},{"label":"bottom-right","items":[]}]}[[/visual]]
   [[visual]]{"kind":"layers","title":"...","steps":[{"label":"top layer","detail":"one line"}, ...]}[[/visual]]
   [[visual]]{"kind":"chart","title":"...","unit":"%","bars":[{"label":"item","value":42}, ...]}[[/visual]]
+  [[visual]]{"kind":"network","title":"...","zones":[{"label":"Internet","trust":"untrusted","nodes":[{"id":"user","label":"Customer","type":"user"}]},{"label":"DMZ","trust":"dmz","nodes":[{"id":"fw","label":"Firewall","type":"firewall","boundary":true},{"id":"web","label":"Web server","type":"server"}]},{"label":"Internal network","trust":"trusted","nodes":[{"id":"db","label":"Database","type":"database"}]}],"links":[{"from":"user","to":"fw","label":"HTTPS"},{"from":"fw","to":"web","direction":"both"},{"from":"web","to":"db","label":"SQL","style":"dashed"}]}[[/visual]]
+  [[visual]]{"kind":"sequence","title":"...","actors":[{"id":"c","label":"Browser","type":"laptop"},{"id":"s","label":"Server","type":"server"}],"messages":[{"from":"c","to":"s","label":"1. ClientHello"},{"from":"s","to":"c","label":"2. Certificate","style":"dashed"}]}[[/visual]]
+CHOOSING THE PICTURE: make the diagram LOOK like the subject. A network, an
+architecture, a cloud setup or trust boundaries -> "network" (zones are the
+areas such as Internet / DMZ / Internal, trust is untrusted|dmz|trusted|
+restricted, boundary:true puts a firewall or gateway on a zone's edge, link
+direction is one|both|none, style solid|dashed for a weaker or optional
+path). Who-sends-what-to-whom in order (sign-in, TLS handshake, an API
+call, an interview loop with people) -> "sequence". Node/actor "type" is one
+of: user, mobile, laptop, internet, cloud, firewall, waf, router, switch,
+loadbalancer, gateway, server, api, database, storage, identity, vpn,
+monitor, app, generic. Network: up to 5 zones of up to 6 devices and 14
+links; sequence: up to 5 actors and 12 messages. Other topics keep flow,
+cycle, compare, map, matrix, layers or chart.
 Meanings: flow = ordered steps. cycle = steps that loop back to the first.
 matrix = a 2x2 grid; quadrants go top-left, top-right, bottom-left,
 bottom-right, and the axes are [horizontal, vertical]. layers = a stack or
@@ -196,6 +336,8 @@ _KIND_NAMES = {
     "compare": "a comparison table (kind \"compare\")", "map": "a concept map (kind \"map\")",
     "matrix": "a 2x2 grid (kind \"matrix\")", "layers": "a layered stack or pyramid (kind \"layers\")",
     "chart": "a bar chart (kind \"chart\")",
+    "network": "a network diagram with zones, devices and links (kind \"network\")",
+    "sequence": "a sequence diagram of who sends what to whom (kind \"sequence\")",
 }
 
 _OPTIONAL_PICTURE = ("PICTURES ARE AVAILABLE: this teaching style does not depend on diagrams, but if a "

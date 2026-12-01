@@ -15,6 +15,8 @@ function parts(v: CareerCoachVisual): string[] {
     case "map": return [v.center, ...v.branches.map((b) => b.label)];
     case "matrix": return (v.quadrants ?? []).map((q) => q.label);
     case "chart": return (v.bars ?? []).map((b) => b.label);
+    case "network": return (v.zones ?? []).flatMap((z) => z.nodes.map((n) => n.label));
+    case "sequence": return (v.messages ?? []).map((m) => m.label.replace(/^\s*\(?\d+[.):]\s*/, ""));
   }
   return [];
 }

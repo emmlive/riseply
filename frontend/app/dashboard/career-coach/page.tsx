@@ -75,6 +75,8 @@ const DRAW_AS: { kind: CareerCoachVisualKind | ""; label: string }[] = [
   { kind: "matrix", label: "A 2×2 grid" },
   { kind: "layers", label: "Layers or a pyramid" },
   { kind: "chart", label: "A bar chart" },
+  { kind: "network", label: "A network or system diagram" },
+  { kind: "sequence", label: "Who talks to whom, in order" },
   { kind: "", label: "Let the coach choose" },
 ];
 
@@ -1154,14 +1156,17 @@ export default function CareerCoachPage() {
                       {m.role === "assistant" ? (
                         <CoachText text={m.content} notes={notes} onSaveCue={saveCue}
                                    spokenAt={speakingId === m.id ? spokenAt : null}
-                                   reveal={reveal?.id === m.id ? reveal.count : undefined} />
+                                   reveal={reveal?.id === m.id ? reveal.count : undefined}
+                                   inline={m.visual && typeof m.visual_after === "number"
+                                     ? { after: m.visual_after, node: <VisualDiagram visual={m.visual} focus={speakingId === m.id && spokenAt >= 0 ? focusIndex(m.visual, spokenWordList(m.content), spokenAt) : -1} /> }
+                                     : undefined} />
                       ) : m.content}
                       {m.role === "user" && m.delivery && (
                         <div className="cc-delivery" title="Measured from your spoken answer">
                           🎙 {deliveryLabel(m.delivery)}{paceNote(m.delivery) ? ` · ${paceNote(m.delivery)}` : ""}
                         </div>
                       )}
-                      {reveal?.id !== m.id && m.visual && (
+                      {reveal?.id !== m.id && m.visual && !(m.role === "assistant" && typeof m.visual_after === "number") && (
                         <VisualDiagram visual={m.visual} focus={speakingId === m.id && spokenAt >= 0 ? focusIndex(m.visual, spokenWordList(m.content), spokenAt) : -1} />
                       )}
                       {reveal?.id !== m.id && m.resources && m.resources.length > 0 && (
@@ -1556,9 +1561,11 @@ function followWord(el: HTMLElement) {
 // (spokenAt = the spoken word number) the word being said is highlighted
 // along with its sentence; while it is typing in (reveal = words showing)
 // only that many words are drawn.
-function CoachText({ text, notes, onSaveCue, spokenAt = null, reveal }: {
+function CoachText({ text, notes, onSaveCue, spokenAt = null, reveal, inline }: {
   text: string; notes: string; onSaveCue: (style: CueStyle, text: string) => void;
   spokenAt?: number | null; reveal?: number;
+  // A picture that goes right after line `after` of the text (e.g. "Here's what the diagram looks like").
+  inline?: { after: number; node: React.ReactNode };
 }) {
   const layout = useMemo(() => layoutCoachText(text), [text]);
   const speaking = spokenAt !== null;
@@ -1623,6 +1630,17 @@ function CoachText({ text, notes, onSaveCue, spokenAt = null, reveal }: {
     );
   });
 
+  if (inline) {
+    // The picture appears once the line that introduces it has been typed in.
+    const intro = layout.lines[inline.after];
+    const lastWord = !intro ? -1 : intro.kind === "cue" ? intro.end - 1
+      : intro.kind === "text" ? Math.max(-1, ...intro.parts.flatMap((p) => p.toks.map((t) => t.w))) : -1;
+    const ready = !typing || reveal! > lastWord;
+    const at = Math.min(inline.after + 1, body.length);
+    body.splice(at, 0, ready
+      ? <div key="inline-visual" className="cc-inline-visual">{inline.node}</div>
+      : null);
+  }
   if (!typing) return <>{body}</>;
   // The typing copy is silent to screen readers; they get the whole reply at once.
   return (
