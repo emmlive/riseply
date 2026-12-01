@@ -33,6 +33,7 @@
     /\bcover letter\b/i,
     /\b(?:resume|r[eé]sum[eé]|curriculum vitae)\b/i,
     /\bjob (?:description|title|id|type)\b/i,
+    /\b(?:employment|job) application\b/i,
     /\b(?:apply|applying) (?:for|to) (?:this|the)\b/i,
   ];
 
@@ -67,6 +68,11 @@
     const text = (document.body?.innerText || "").slice(0, 60000);
     const words = jobWordCount(text);
     if (JOB_URL_HINTS.some((h) => path.includes(h)) && words >= 2) return { job: true, why: "job URL and " + words + " job phrases" };
+
+    // An application step (careers.united.com/us/en/apply?jobSeqNo=...) is not a
+    // posting, so it carries few posting phrases; its address says what it is.
+    const applyUrl = /(^|\/)apply(\/|$|-)/.test(path) || /[?&](jobseqno|jobid|job_id|requisitionid|reqid)=/i.test(location.search);
+    if (applyUrl && words >= 1) return { job: true, why: "apply URL and " + words + " job phrase" };
 
     const applyEl = Array.from(document.querySelectorAll("a, button")).find((el) => APPLY_PATTERN.test((el.textContent || "").trim()));
     if (applyEl && text.length > 1500 && words >= 3) return { job: true, why: "Apply button and " + words + " job phrases" };
