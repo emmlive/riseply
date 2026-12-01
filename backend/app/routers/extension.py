@@ -17,6 +17,7 @@ import os
 import json
 
 from anthropic import Anthropic
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -424,6 +425,23 @@ def mark_applied(payload: dict, db: Session = Depends(get_db), user: models.User
         return {"found": True, "already": True, "status": a.status}
     pipeline.mark_submitted(a.id, db, user)
     return {"found": True, "already": False, "status": "submitted"}
+
+
+@router.post("/closed")
+def mark_closed(payload: dict, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """The queue opened a posting whose own page says it is closed. Archive it
+    for this person only (a page glitch must not hide a job from everyone), so
+    it leaves their apply queue and lists."""
+    aid = payload.get("application_id")
+    a = db.query(models.Application).filter_by(id=aid, user_id=user.id).first() if isinstance(aid, int) else None
+    if a is None:
+        return {"found": False}
+    if a.status in ("pending_approval", "approved") and not a.is_archived:
+        a.is_archived = True
+        a.archived_at = datetime.utcnow()
+        a.notes = "Posting closed: its page said it is no longer available."
+        db.commit()
+    return {"found": True}
 
 
 @router.post("/unanswered")
