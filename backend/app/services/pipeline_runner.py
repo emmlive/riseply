@@ -129,6 +129,10 @@ def _memory_mb() -> dict:
 
 
 def _log_memory(stage: str) -> dict:
+    # Stage ends are the natural moments to give freed pages back.
+    if stage.endswith("done") or stage.startswith("after "):
+        from app.services import memory_guard
+        memory_guard.trim()
     mem = _memory_mb()
     if mem:
         print(f"[mem] {stage}: rss={mem.get('rss')}MB peak={mem.get('peak')}MB")
@@ -536,6 +540,10 @@ def run_discovery(db: Session) -> dict:
         """One line per source for the Admin health page: what it returned and,
         when it returned nothing, why (switched off, blocked, or just empty)."""
         notes, switched_off = source_report.take(name)
+        # A source's postings are written and dropped by now: hand their memory
+        # back before the next source loads its own.
+        from app.services import memory_guard
+        memory_guard.trim()
         if fetched > 0:
             status = "ok"
         elif switched_off:

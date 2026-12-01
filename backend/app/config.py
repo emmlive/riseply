@@ -170,6 +170,8 @@ class Settings(BaseSettings):
     # The server checks its own clock every few minutes and sends the hourly smart alerts
     # itself if the GitHub Actions trigger has not been heard from in the last 50 minutes.
     alerts_timer_enabled: bool = True
+    # Hand freed memory back to the OS on a timer (see services/memory_guard.py).
+    memory_guard_enabled: bool = True
 
     # How many unseen jobs a single interactive "Find new matches" click
     # scores before returning, so the request comes back in a reasonable
