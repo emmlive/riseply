@@ -29,6 +29,14 @@ export default function ApplyQueuePage() {
     finally { setBusy(0); }
   }
 
+  async function clearAll() {
+    if (busy || !window.confirm("Clear your whole apply queue? These jobs move to Archived. You can restore any of them later.")) return;
+    setBusy(-1); setError("");
+    try { await api("/applications/apply-queue/clear", { method: "POST" }); load(); }
+    catch (e: any) { setError(e.message || "Couldn't clear the queue. Try again."); }
+    finally { setBusy(0); }
+  }
+
   if (!data) return <p className="muted">{error || "Loading…"}</p>;
 
   return (
@@ -44,6 +52,9 @@ export default function ApplyQueuePage() {
         {data.autopilot_applied_this_week > 0 && <> ({data.autopilot_applied_this_week} by Autopilot)</>}.
       </p>
       {error && <p className="cc-error" role="alert">{error}</p>}
+      {data.items.length > 0 && (
+        <p><button className="btn btn-ghost btn-sm" disabled={busy !== 0} onClick={clearAll}>Clear queue</button></p>
+      )}
 
       {data.items.length === 0 && (
         <div className="card"><p style={{ margin: 0 }}>Nothing waiting. New strong matches appear here as Riseply finds them. You can also run <Link href="/dashboard/profiles">a search</Link> now.</p></div>

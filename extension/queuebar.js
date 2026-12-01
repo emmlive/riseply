@@ -116,6 +116,9 @@
         return;
       }
     }
+    // Skipping means "not this one": take it out of the queue for good, so
+    // the next run starts on new jobs and not on the ones just passed over.
+    if (!applied) await send({ type: "MARK_SKIPPED", applicationId: state.item.id });
     const next = await send({ type: "QUEUE_NEXT", applied });
     busy = false;
     if (!next.success) { message = "Couldn't open the next job. Try again."; draw(); return; }
