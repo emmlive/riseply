@@ -544,7 +544,7 @@ def save_diagram(session_id: int, payload: schemas.DiagramIn, db: Session = Depe
     links = [l for l in payload.links if l.from_ in ids and l.to in ids]   # drop arrows to deleted shapes
     s.diagram = json.dumps({
         "items": [i.model_dump() for i in payload.items],
-        "links": [{"id": l.id, "from": l.from_, "to": l.to, "label": l.label} for l in links],
+        "links": [{"id": l.id, "from": l.from_, "to": l.to, "label": l.label, "note": l.note, "dir": l.dir, "style": l.style} for l in links],
         "note": payload.note,
     })
     db.commit()

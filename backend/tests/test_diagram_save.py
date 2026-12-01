@@ -39,3 +39,31 @@ def test_diagram_is_private(db):
     sid = _session(db)
     _session(db)
     assert client.get(f"/career-coach/sessions/{sid}/diagram").status_code == 404
+
+
+def test_notes_two_way_links_and_colors_are_kept(db):
+    sid = _session(db)
+    url = f"/career-coach/sessions/{sid}/diagram"
+    items = [{**ITEMS[0], "note": "The untrusted side", "color": "red"}, {**ITEMS[1], "note": "Customer facing"}]
+    links = [{"id": "l3", "from": "b2", "to": "z1", "label": "TLS", "note": "port 443 only", "dir": "both", "style": "dashed"}]
+    assert client.put(url, json={"items": items, "links": links}).status_code == 200
+    got = client.get(url).json()
+    assert got["items"][0]["note"] == "The untrusted side" and got["items"][0]["color"] == "red"
+    assert got["links"][0]["dir"] == "both" and got["links"][0]["style"] == "dashed" and got["links"][0]["note"] == "port 443 only"
+
+
+def test_old_diagrams_without_the_new_fields_still_save_with_defaults(db):
+    sid = _session(db)
+    url = f"/career-coach/sessions/{sid}/diagram"
+    r = client.put(url, json={"items": ITEMS, "links": [{"id": "l3", "from": "b2", "to": "z1"}]})
+    assert r.status_code == 200
+    link = r.json()["links"][0]
+    assert link["dir"] == "one" and link["style"] == "solid" and link["note"] == ""
+
+
+def test_bad_direction_color_or_long_note_is_rejected(db):
+    sid = _session(db)
+    url = f"/career-coach/sessions/{sid}/diagram"
+    assert client.put(url, json={"items": ITEMS, "links": [{"id": "l1", "from": "b2", "to": "z1", "dir": "sideways"}]}).status_code == 422
+    assert client.put(url, json={"items": [{**ITEMS[0], "color": "pink"}]}).status_code == 422
+    assert client.put(url, json={"items": [{**ITEMS[0], "note": "x" * 301}]}).status_code == 422
