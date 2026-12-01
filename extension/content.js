@@ -1465,7 +1465,9 @@
   // Rather than trying to out-guess every framework's internal timing,
   // just watch for the host element vanishing and put it back.
   function watchForRemoval(job) {
-    const observer = new MutationObserver(() => {
+    let timer = null;
+    const stop = (observer) => { observer.disconnect(); if (timer) clearInterval(timer); };
+    const restore = (observer) => {
       if (!chrome.runtime?.id) {
         // Context is dead (extension reloaded/updated under this open
         // tab) -- re-injecting a sidebar at this point would just
@@ -1473,7 +1475,7 @@
         // script again. Stop watching; a page refresh is what actually
         // fixes it, per the message sendMessage() now surfaces.
         log("extension context invalidated -- stopping DOM watch");
-        observer.disconnect();
+        stop(observer);
         return;
       }
       if (!document.getElementById("riseply-sidebar-host")) {
@@ -1488,8 +1490,14 @@
         // from render() never being called with a null job.
         if (root) expandPanel(root, job);
       }
-    });
+    };
+    const observer = new MutationObserver(() => restore(observer));
     observer.observe(document.documentElement, { childList: true });
+    // Some apps replace the <html> element itself while they hydrate, which
+    // takes the old element (and the observer watching it) with it, so also
+    // watch the document, and check on a slow timer as a last resort.
+    observer.observe(document, { childList: true });
+    timer = setInterval(() => restore(observer), 1500);
     log("watching for removal");
   }
 
