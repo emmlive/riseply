@@ -444,6 +444,23 @@ def mark_closed(payload: dict, db: Session = Depends(get_db), user: models.User 
     return {"found": True}
 
 
+@router.post("/skipped")
+def mark_skipped(payload: dict, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """The person pressed Skip in the apply queue: they are not applying to this
+    one, so it leaves the queue instead of coming back at the top next time.
+    Archived, not deleted; it can be restored from Archived."""
+    aid = payload.get("application_id")
+    a = db.query(models.Application).filter_by(id=aid, user_id=user.id).first() if isinstance(aid, int) else None
+    if a is None:
+        return {"found": False}
+    if a.status in ("pending_approval", "approved") and not a.is_archived:
+        a.is_archived = True
+        a.archived_at = datetime.utcnow()
+        a.notes = "Skipped from the apply queue."
+        db.commit()
+    return {"found": True}
+
+
 @router.post("/unanswered")
 def log_unanswered(payload: dict, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     """The questions Autofill left for the person ("Still for you"). Only the

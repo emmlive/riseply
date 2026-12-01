@@ -378,6 +378,24 @@ def apply_queue(db: Session = Depends(get_db), user: models.User = Depends(get_c
     return schemas.ApplyQueueOut(items=items, applied_this_week=applied, autopilot_applied_this_week=auto)
 
 
+@router.post("/applications/apply-queue/clear")
+def clear_apply_queue(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """Empties the Apply queue in one step: every match still waiting is
+    archived (not deleted, so each can be restored from Archived). Anything
+    already applied to, interviewing or rejected is left alone."""
+    rows = db.query(models.Application).filter(
+        models.Application.user_id == user.id,
+        models.Application.status.in_(("pending_approval", "approved")),
+        models.Application.is_archived.isnot(True),
+    ).all()
+    now = datetime.utcnow()
+    for a in rows:
+        a.is_archived = True
+        a.archived_at = now
+    db.commit()
+    return {"cleared": len(rows)}
+
+
 @router.get("/applications", response_model=list[schemas.ApplicationOut])
 def list_applications(
     status: str | None = None,
