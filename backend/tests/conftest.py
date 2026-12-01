@@ -35,3 +35,4 @@ os.environ.setdefault("CALENDAR_TOKEN_ENCRYPTION_KEY", Fernet.generate_key().dec
 os.environ.setdefault("MICROSOFT_OAUTH_CLIENT_ID", "test-client-id")
 os.environ.setdefault("MICROSOFT_OAUTH_CLIENT_SECRET", "test-client-secret")
 os.environ.setdefault("ALERTS_TIMER_ENABLED", "false")   # no background timer thread during tests
+os.environ.setdefault("MEMORY_GUARD_ENABLED", "false")   # no background trimming thread during tests
