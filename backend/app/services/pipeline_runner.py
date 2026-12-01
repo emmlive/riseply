@@ -281,7 +281,9 @@ def run_discovery_background(run_log_id: int) -> None:
         if log is None:
             return  # shouldn't happen; nothing sensible to update
 
+        _log_memory("discovery start")
         result = run_discovery(db)
+        _log_memory("discovery done")
 
         log.status = "success"
         log.result_json = _json.dumps(result)
@@ -350,7 +352,9 @@ def run_single_user_matching_background(run_log_id: int, user_id: int) -> None:
         else:
             max_jobs = settings.pro_tier_match_run_job_cap if usage.is_pro(user) else settings.free_tier_match_run_job_cap
 
+        _log_memory(f"match start (user {user_id})")
         result = run_matching_for_user(db, user, max_jobs=max_jobs, skip_usage_metering=is_welcome_search)
+        _log_memory(f"match done (user {user_id})")
 
         if is_welcome_search:
             user.used_welcome_search = True
@@ -912,13 +916,13 @@ def run_matching_for_user(db: Session, user: models.User, max_jobs: int | None =
     # above has already run. Skipped repeats are marked seen so they never come back.
     seen_keys = {
         search_terms.dupe_key(c, t)
-        for c, t in db.query(models.Job.company, models.Job.title)
+        for c, t in db.query(models.Job.company, models.Job.title).distinct()
         .join(models.Application, models.Application.job_id == models.Job.id)
         .filter(models.Application.user_id == user.id).all()
     }
     seen_keys |= {
         search_terms.dupe_key(c, t)
-        for c, t in db.query(models.Job.company, models.Job.title)
+        for c, t in db.query(models.Job.company, models.Job.title).distinct()
         .join(models.ScoredJob, models.ScoredJob.job_id == models.Job.id)
         .filter(models.ScoredJob.user_id == user.id).all()
     }
