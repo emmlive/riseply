@@ -1,0 +1,20 @@
+<!doctype html><html><body>
+<div class="q"><div>Are you at least 18 years of age? *</div>
+  <div class="pills"><button type="button" id="a-yes">Yes</button><button type="button" id="a-no">No</button></div>
+  <div class="err">This information is required.</div></div>
+<div class="q"><div>For the position you are applying to, are you legally authorized to work in this country? Note: If hired... *</div>
+  <div class="pills"><button type="button" id="b-yes">Yes</button><button type="button" id="b-no">No</button></div>
+  <div class="err">This information is required.</div></div>
+<div class="q"><div>Will you now or in the future require sponsorship for an employment-based visa status? *</div>
+  <div class="pills"><button type="button" id="c-yes">Yes</button><button type="button" id="c-no">No</button></div>
+  <div class="err">This information is required.</div></div>
+<div class="q"><div>Have you already answered this one?</div>
+  <div class="pills"><button type="button" id="d-yes" aria-pressed="true">Yes</button><button type="button" id="d-no" aria-pressed="false">No</button></div></div>
+<div class="nav"><button type="button" id="back">Back</button><button type="button" id="next">Next</button></div>
+<script>
+window.clicks = [];
+document.querySelectorAll(".pills button").forEach((b) => b.addEventListener("click", () => {
+  window.clicks.push(b.id);
+  b.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+}));
+</script></body></html>

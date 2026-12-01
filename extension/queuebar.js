@@ -129,6 +129,23 @@
     if (h) h.remove();
   }
 
+  // The employer's own confirmation page. Riseply never marks anything applied
+  // by itself, so it only says so and leaves the click to the person.
+  const SUBMITTED = /(thank you for (applying|your (application|interest))|(application|resume|r[eé]sum[eé]) (has been |was )?(successfully )?(submitted|received)|we(?:'|’)?ve received your application|you(?:'|’)?ve (successfully )?applied)/i;
+  let toldSubmitted = false;
+  function watchForConfirmation() {
+    const timer = setInterval(() => {
+      if (!document.getElementById(HOST_ID)) { clearInterval(timer); return; }
+      if (toldSubmitted || busy) return;
+      const text = (document.body && document.body.innerText || "").slice(0, 4000).replace(/\s+/g, " ");
+      if (SUBMITTED.test(text)) {
+        toldSubmitted = true;
+        message = "Looks like your application went through. Press “Applied, next job” to log it and open the next one.";
+        draw();
+      }
+    }, 2000);
+  }
+
   async function boot() {
     const st = await send({ type: "QUEUE_STATE" });
     if (!st.success || !st.active || !st.item) return;
