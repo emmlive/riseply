@@ -115,8 +115,11 @@ def test_a_good_picture_survives_and_a_cut_second_one_is_dropped():
     assert clean == "Words here." and "[[" not in clean
 
 
-def test_the_prompt_asks_for_the_picture_first():
-    assert "Write the [[visual]] block FIRST" in visuals.teaching_block("visual", None, "drill")
+def test_the_prompt_places_the_picture_after_its_intro_line():
+    t = visuals.teaching_block("visual", None, "drill")
+    assert "PLACEMENT" in t and "OWN line right" in t and "Here's what" in t
+    assert "FIRST in your reply" not in t
+    assert 'kind":"network"' in t and 'kind":"sequence"' in t and "CHOOSING THE PICTURE" in t
 
 
 def test_coach_is_told_to_teach_at_the_whiteboard_like_a_live_class():
@@ -129,3 +132,65 @@ def test_coach_is_told_to_teach_at_the_whiteboard_like_a_live_class():
 def test_whiteboard_guidance_does_not_reach_role_play_replies():
     block = visuals.teaching_block("auto", None, "interview")
     assert "ignore all teaching styles and diagrams" in block
+
+
+# ---- network + sequence kinds and where the picture sits ----------------
+
+NET = {"kind": "network", "title": "Segmented network", "zones": [
+    {"label": "Internet", "trust": "untrusted", "nodes": [{"id": "u", "label": "Users", "type": "user"}]},
+    {"label": "DMZ", "trust": "dmz", "nodes": [{"id": "fw", "label": "Firewall", "type": "firewall", "boundary": True},
+                                              {"id": "web", "label": "Web server", "type": "server"}]},
+    {"label": "Internal", "trust": "trusted", "nodes": [{"id": "db", "label": "Database", "type": "db"}]}],
+    "links": [{"from": "u", "to": "fw", "label": "HTTPS"}, {"from": "fw", "to": "web", "direction": "both"},
+              {"from": "Web server", "to": "db", "label": "SQL", "style": "dashed"}, {"from": "ghost", "to": "db"}]}
+
+
+def test_network_keeps_zones_links_and_drops_dangling_ones():
+    _, v = visuals.extract(block(NET))
+    assert v and v.kind == "network" and [z.trust for z in v.zones] == ["untrusted", "dmz", "trusted"]
+    assert v.zones[2].nodes[0].type == "database"            # "db" alias
+    assert v.zones[1].nodes[0].boundary is True
+    assert len(v.links) == 3                                   # the link to "ghost" is gone
+    both = [l for l in v.links if l.direction == "both"]
+    assert both and both[0].from_ == "fw"
+    assert [l for l in v.links if l.style == "dashed"][0].from_ == "web"   # resolved by label
+    dumped = v.model_dump(by_alias=True)
+    assert dumped["links"][0]["from"] == "u"
+
+
+def test_network_and_sequence_need_enough_to_draw():
+    thin = dict(NET, zones=[NET["zones"][0]])
+    assert visuals.extract(block(thin))[1] is None
+    assert visuals.extract(block(dict(NET, links=[])))[1] is None
+    seq = {"kind": "sequence", "actors": [{"id": "c", "label": "Browser", "type": "laptop"},
+                                          {"id": "s", "label": "Server", "type": "server"}],
+           "messages": [{"from": "c", "to": "s", "label": "1. Hello"}, {"from": "s", "to": "c", "style": "dashed"},
+                        {"from": "s", "to": "nobody"}]}
+    _, v = visuals.extract(block(seq))
+    assert v and len(v.messages) == 2 and v.messages[1].style == "dashed"
+    assert visuals.extract(block(dict(seq, actors=seq["actors"][:1])))[1] is None
+
+
+def test_sanitize_round_trips_a_network_with_from_keys():
+    stored = visuals.sanitize("Intro. " + block(NET))
+    _, v = visuals.extract(stored)
+    assert v and len(v.links) == 3 and v.links[0].from_ == "u"
+
+
+def test_picture_goes_right_after_the_introducing_line():
+    text = "Good question.\nHere's what the diagram looks like:\n" + block(NET) + "\nThe firewall filters traffic.\nThe DB is safest."
+    clean, v, after = visuals.extract_placed(text)
+    assert v and after == 1 and clean.split("\n")[after].startswith("Here's what")
+    assert "[[visual]]" not in clean
+
+
+def test_block_first_falls_back_to_the_intro_sentence_then_the_end():
+    first = block(NET) + "\nLet me sketch this out for you.\nThe firewall filters traffic.\nMore words."
+    clean, v, after = visuals.extract_placed(first)
+    assert v and clean.split("\n")[after].startswith("Let me sketch")
+    clean, v, after = visuals.extract_placed(block(NET) + "\nJust words here.\nAnd more.")
+    assert v and after is None
+    clean, v, after = visuals.extract_placed("Words.\n" + block(NET))       # already last
+    assert v and after is None
+    assert visuals.extract_placed("No picture here.") == ("No picture here.", None, None)
+    assert visuals.extract_placed("Words " + "[[visual]]{bad json}[[/visual]] more")[1:] == (None, None)

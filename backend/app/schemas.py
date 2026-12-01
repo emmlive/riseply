@@ -455,7 +455,7 @@ class CareerCoachMessageRequest(BaseModel):
     style: str | None = Field(default=None, pattern="^(visual|handson|story|stepbystep)$")
     # With style="visual": which kind of picture to draw (see VisualOut). None
     # lets the coach choose.
-    visual_kind: str | None = Field(default=None, pattern="^(flow|cycle|compare|map|matrix|layers|chart)$")
+    visual_kind: str | None = Field(default=None, pattern="^(flow|cycle|compare|map|matrix|layers|chart|network|sequence)$")
     # Set when the person cut the coach off mid-explanation (by voice or the
     # "Wait" button); heard_up_to is the last bit of the explanation they heard.
     interrupted: bool = False
@@ -485,6 +485,48 @@ class VisualBar(BaseModel):
     icon: str = Field(default="", max_length=8)
 
 
+NODE_TYPES = ("user|mobile|laptop|internet|cloud|firewall|waf|router|switch|loadbalancer|gateway|server|api|"
+              "database|storage|identity|vpn|monitor|app|generic")
+
+
+class VisualNode(BaseModel):
+    id: str = Field(max_length=24)
+    label: str = Field(max_length=60)
+    type: str = Field(default="generic", pattern=f"^({NODE_TYPES})$")
+    boundary: bool = False      # drawn on the edge of its zone (a firewall or gateway between two zones)
+
+
+class VisualZone(BaseModel):
+    label: str = Field(max_length=60)
+    trust: str = Field(default="", pattern="^(|untrusted|dmz|trusted|restricted)$")
+    nodes: list[VisualNode] = Field(default_factory=list, max_length=6)
+
+
+class VisualLink(BaseModel):
+    from_: str = Field(alias="from", max_length=24)
+    to: str = Field(max_length=24)
+    label: str = Field(default="", max_length=40)
+    direction: str = Field(default="one", pattern="^(one|both|none)$")
+    style: str = Field(default="solid", pattern="^(solid|dashed)$")
+
+    model_config = {"populate_by_name": True}
+
+
+class VisualActor(BaseModel):
+    id: str = Field(max_length=24)
+    label: str = Field(max_length=40)
+    type: str = Field(default="generic", pattern=f"^({NODE_TYPES})$")
+
+
+class VisualMessage(BaseModel):
+    from_: str = Field(alias="from", max_length=24)
+    to: str = Field(max_length=24)
+    label: str = Field(default="", max_length=60)
+    style: str = Field(default="solid", pattern="^(solid|dashed)$")
+
+    model_config = {"populate_by_name": True}
+
+
 class VisualOut(BaseModel):
     """A diagram the coach drew to teach with. The model supplies only
     structured data (never HTML/SVG); the frontend draws it. kind:
@@ -495,8 +537,10 @@ class VisualOut(BaseModel):
       matrix  -- a 2x2 grid: two axes, four labelled quadrants
       layers  -- a stack or pyramid, top to bottom (uses `steps`)
       chart   -- horizontal bars of numbers, with a unit
+      network -- a topology: zones holding devices, with links between them
+      sequence-- who sends what to whom, in order (a protocol or sign-in flow)
     """
-    kind: str = Field(pattern="^(flow|compare|map|cycle|matrix|layers|chart)$")
+    kind: str = Field(pattern="^(flow|compare|map|cycle|matrix|layers|chart|network|sequence)$")
     title: str = Field(default="", max_length=120)
     steps: list[VisualStep] = Field(default_factory=list, max_length=8)
     columns: list[str] = Field(default_factory=list, max_length=4)
@@ -507,6 +551,10 @@ class VisualOut(BaseModel):
     quadrants: list[VisualBranch] = Field(default_factory=list, max_length=4)  # top-left, top-right, bottom-left, bottom-right
     bars: list[VisualBar] = Field(default_factory=list, max_length=8)
     unit: str = Field(default="", max_length=20)
+    zones: list[VisualZone] = Field(default_factory=list, max_length=5)
+    links: list[VisualLink] = Field(default_factory=list, max_length=14)
+    actors: list[VisualActor] = Field(default_factory=list, max_length=5)
+    messages: list[VisualMessage] = Field(default_factory=list, max_length=12)
 
 
 RESOURCE_TYPES = "course|article|video|book|practice|reference|tool"
@@ -567,6 +615,8 @@ class CareerCoachMessageOut(BaseModel):
     created_at: datetime
     resources: list[LibraryItemOut] = []
     visual: VisualOut | None = None
+    # The picture goes right after this line of `content` (0-based); None = at the end.
+    visual_after: int | None = None
     # How a spoken answer was delivered (voice interview), when it was.
     delivery: DeliveryStats | None = None
     # Updated lesson checklist after this reply (learning sessions only).

@@ -625,7 +625,7 @@ export type LearningStyle = "auto" | "visual" | "handson" | "story" | "stepbyste
 // A diagram the coach drew while teaching. Data only -- the frontend
 // draws it (components/VisualDiagram.tsx).
 export interface CareerCoachVisual {
-  kind: "flow" | "cycle" | "compare" | "map" | "matrix" | "layers" | "chart";
+  kind: "flow" | "cycle" | "compare" | "map" | "matrix" | "layers" | "chart" | "network" | "sequence";
   title: string;
   steps: { label: string; detail: string; icon?: string }[];
   columns: string[];
@@ -636,6 +636,10 @@ export interface CareerCoachVisual {
   quadrants?: { label: string; items: string[]; icon?: string }[];    // top-left, top-right, bottom-left, bottom-right
   bars?: { label: string; value: number; icon?: string }[];
   unit?: string;
+  zones?: { label: string; trust: string; nodes: { id: string; label: string; type: string; boundary: boolean }[] }[];
+  links?: { from: string; to: string; label: string; direction: string; style: string }[];
+  actors?: { id: string; label: string; type: string }[];
+  messages?: { from: string; to: string; label: string; style: string }[];
 }
 
 // The pictures a person can ask the coach to draw.
@@ -647,6 +651,8 @@ export interface CareerCoachMessage extends CoachingMessage {
   // Library resources the coach recommended in this message.
   resources?: LibraryItem[];
   visual?: CareerCoachVisual | null;
+  // The picture goes right after this line (0-based) of the message; absent = at the end.
+  visual_after?: number | null;
   // Updated lesson checklist after this reply (learning sessions).
   lesson?: CoachLesson | null;
   quiz_result?: string;
