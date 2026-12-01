@@ -2378,6 +2378,8 @@ class DiagramItemIn(BaseModel):
     w: float = Field(ge=10, le=2000)
     h: float = Field(ge=10, le=2000)
     label: str = Field(default="", max_length=60)
+    note: str = Field(default="", max_length=300)
+    color: str = Field(default="", pattern="^(|green|blue|amber|red|grey)$")
 
 
 class DiagramLinkIn(BaseModel):
@@ -2385,6 +2387,9 @@ class DiagramLinkIn(BaseModel):
     from_: str = Field(alias="from", min_length=1, max_length=16)
     to: str = Field(min_length=1, max_length=16)
     label: str = Field(default="", max_length=60)
+    note: str = Field(default="", max_length=300)
+    dir: str = Field(default="one", pattern="^(one|both|none)$")
+    style: str = Field(default="solid", pattern="^(solid|dashed)$")
 
     model_config = {"populate_by_name": True}
 
