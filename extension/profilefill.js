@@ -160,6 +160,46 @@
     return out;
   }
 
+  // Yes / No drawn as pill buttons (no radio input at all), as on JPMorgan's
+  // and many Oracle / custom forms. Grouped like radios: a few yes-or-no style
+  // buttons side by side, with the question in the text just above them.
+  const CHOICE_TEXT = /^(yes|no|i (do not|don'?t|am|identify|have|prefer|choose)|decline|prefer|not )/;
+  function isOn(el) {
+    if (el.checked) return true;
+    if (el.getAttribute) {
+      if (el.getAttribute("aria-pressed") === "true" || el.getAttribute("aria-checked") === "true") return true;
+      if (/(^|[\s_-])(selected|active|checked|is-selected|is-active)([\s_-]|$)/i.test(el.getAttribute("class") || "")) return true;
+    }
+    return false;
+  }
+  function buttonGroups() {
+    const cands = controls('button, [role="radio"], [role="button"]').filter((b) => {
+      const t = norm(b.textContent);
+      return t.length > 0 && t.length <= 40 && CHOICE_TEXT.test(t);
+    });
+    const seen = new Set(), out = [];
+    cands.forEach((b) => {
+      if (seen.has(b)) return;
+      let box = b.parentElement;
+      while (box && box !== document.body && cands.filter((c) => box.contains(c)).length < 2) box = box.parentElement;
+      if (!box || box === document.body) return;
+      const inside = cands.filter((c) => box.contains(c));
+      if (inside.length > 4) return;
+      // Nothing else clickable in the same box, or it is a toolbar, not a question.
+      if (controls("button, [role='radio'], [role='button'], a").filter((c) => box.contains(c) && !inside.includes(c)).length) return;
+      inside.forEach((c) => seen.add(c));
+      let q = "", node = box, hops = 0;
+      while (node && hops < 4 && !norm(q)) {
+        let prev = node.previousElementSibling;
+        while (prev && !norm(prev.textContent)) prev = prev.previousElementSibling;
+        if (prev) q = prev.textContent;
+        node = node.parentElement; hops++;
+      }
+      out.push({ question: norm(q.replace(/\*/g, " ")), radios: inside, texts: inside.map((c) => norm(c.textContent)) });
+    });
+    return out;
+  }
+
   // Radio groups: the question is the fieldset legend or the nearest text
   // above the first radio; the choices are the radios' own labels.
   function radioGroups() {
@@ -186,12 +226,13 @@
       }
       return { question: norm(q.replace(/\*/g, " ")), radios, texts: radios.map((r) => norm(labelText(r) || r.value)) };
     });
-    return radios.concat(checkboxClusters());
+    return radios.concat(checkboxClusters(), buttonGroups());
   }
 
   function pickRadio(group, i) {
     group.radios[i].click();
-    note("choice", group.radios[i], group.question, group.texts[i], () => {
+    const isInput = group.radios[i].tagName === "INPUT";
+    note("choice", group.radios[i], group.question, group.texts[i], !isInput ? null : () => {
       const r = group.radios[i];
       r.checked = false;
       r.dispatchEvent(new Event("input", { bubbles: true }));
@@ -200,7 +241,7 @@
   }
 
   function fillRadio(group, patterns) {
-    if (group.radios.some((r) => r.checked)) return false;
+    if (group.radios.some(isOn)) return false;
     const i = pickByPatterns(group.texts, patterns);
     if (i === -1) return false;
     pickRadio(group, i);
@@ -349,7 +390,7 @@
     const out = [];
     customDropdowns().forEach((el) => { if (isPlaceholder(el.textContent)) out.push(customQuestion(el)); });
     controls("select").forEach((sel) => { if (isPlaceholder(sel.selectedOptions[0]?.text || "")) out.push(labelText(sel)); });
-    radioGroups().forEach((g) => { if (g.question && !g.radios.some((r) => r.checked)) out.push(g.question); });
+    radioGroups().forEach((g) => { if (g.question && !g.radios.some(isOn)) out.push(g.question); });
     return Array.from(new Set(out.map((t) => t.trim()).filter((t) => t.length > 3).map((t) => (t.length > 100 ? t.slice(0, 97) + "..." : t)))).slice(0, 8);
   };
 
@@ -718,7 +759,7 @@
       out.push("saved answer");
     });
     groups.forEach((g) => {
-      if (g.radios.some((r) => r.checked)) return;
+      if (g.radios.some(isOn)) return;
       const hit = find(g.question);
       if (!hit) return;
       const i = choiceIndex(g.texts, hit.answer);

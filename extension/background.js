@@ -380,6 +380,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           break;
         }
 
+        case "MARK_CLOSED": {
+          const r = await apiFetch("/extension/closed", {
+            method: "POST",
+            body: JSON.stringify({ application_id: message.applicationId || null }),
+          });
+          sendResponse({ success: true, ...r });
+          break;
+        }
+
         case "LOG_UNANSWERED": {
           // Only the text of the questions Autofill left for the person, and
           // the site's address. Never anything typed into the form.

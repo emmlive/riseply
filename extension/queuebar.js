@@ -129,12 +129,50 @@
     if (h) h.remove();
   }
 
+  // A job board's own "this job is no longer available" banner. Looked for
+  // only near the top of the page, so a posting that merely mentions the
+  // phrase further down is not skipped.
+  const CLOSED = /(no longer (available|accepting)|this (job|position|role|posting) (has (expired|been filled|been closed)|is (closed|no longer))|job not found|page (you are looking for )?(was )?not found)/i;
+  function pageIsClosed() {
+    return CLOSED.test((document.body && document.body.innerText || "").slice(0, 2500).replace(/\s+/g, " "));
+  }
+
+  // A dead posting would leave the queue stuck on it. Say so, archive it, and
+  // move on after a short pause (Stop or Skip in that time still work).
+  async function skipIfClosed() {
+    if (!state || !pageIsClosed()) return;
+    message = "This posting says it is closed. Skipping to the next job…";
+    draw();
+    await send({ type: "MARK_CLOSED", applicationId: state.item.id });
+    setTimeout(() => { if (document.getElementById(HOST_ID) && !busy) advance(false); }, 2500);
+  }
+
+  // The employer's own confirmation page. Riseply never marks anything applied
+  // by itself, so it only says so and leaves the click to the person.
+  const SUBMITTED = /(thank you for (applying|your (application|interest))|(application|resume|r[eé]sum[eé]) (has been |was )?(successfully )?(submitted|received)|we(?:'|’)?ve received your application|you(?:'|’)?ve (successfully )?applied)/i;
+  let toldSubmitted = false;
+  function watchForConfirmation() {
+    const timer = setInterval(() => {
+      if (!document.getElementById(HOST_ID)) { clearInterval(timer); return; }
+      if (toldSubmitted || busy) return;
+      const text = (document.body && document.body.innerText || "").slice(0, 4000).replace(/\s+/g, " ");
+      if (SUBMITTED.test(text)) {
+        toldSubmitted = true;
+        message = "Looks like your application went through. Press “Applied, next job” to log it and open the next one.";
+        draw();
+      }
+    }, 2000);
+  }
+
   async function boot() {
     const st = await send({ type: "QUEUE_STATE" });
     if (!st.success || !st.active || !st.item) return;
     state = st;
     window.__risePlyQueue = true;
     draw();
+    // Job pages often paint their banner after load.
+    setTimeout(skipIfClosed, 1500);
+    watchForConfirmation();
   }
 
   if (document.readyState === "complete" || document.readyState === "interactive") boot();
