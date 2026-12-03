@@ -20,6 +20,10 @@ const EEO: { key: string; label: string; options: string[] }[] = [
 ];
 const YES_NO_QUESTIONS: [string, string][] = [
   ["over_18", "Are you 18 or older?"],
+  ["us_citizen", "Are you a U.S. citizen? (different from work authorization)"],
+  ["background_check_ok", "Willing to undergo a background check?"],
+  ["drug_test_ok", "Willing to take a drug screening?"],
+  ["willing_to_travel", "Willing to travel for work?"],
   ["previously_employed", "Have you worked for the company before? (usual answer)"],
   ["has_employee_relationship", "Personal relationship with a current employee? (usual answer)"],
   ["restrictive_agreement", "Bound by an agreement that limits where you can work? (usual answer)"],

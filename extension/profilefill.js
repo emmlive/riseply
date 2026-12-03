@@ -282,7 +282,14 @@
 
   function hasChoice(input) {
     const box = input.closest('[data-automation-id="multiSelectContainer"], [data-automation-id^="formField"]') || input.parentElement;
-    return !isEmpty(input) || !!(box && box.querySelector('[data-automation-id="selectedItem"], [data-automation-id="DELETE_charm"]'));
+    if (!isEmpty(input) || (box && box.querySelector('[data-automation-id="selectedItem"], [data-automation-id="DELETE_charm"]'))) return true;
+    // react-select (Greenhouse and many others) shows the chosen value beside the input.
+    let up = input.parentElement;
+    for (let i = 0; i < 4 && up; i++, up = up.parentElement) {
+      if (up.querySelectorAll(SEARCH_INPUT).length > 1) break;      // reached a wrapper shared with another question
+      if (up.querySelector('[class*="single-value"], [class*="singleValue"], [class*="multi-value"], [class*="multiValue"]')) return true;
+    }
+    return false;
   }
 
   function queue(kind, el, re, patterns, label, text) {
@@ -304,7 +311,7 @@
       if (questionRe.test(customQuestion(el)) && isPlaceholder(el.textContent)) queue("list", el, questionRe, patterns, label || "answer");
     });
     searchInputs().forEach((el) => {
-      if (typed && questionRe.test(customQuestion(el)) && !hasChoice(el)) queue("search", el, questionRe, patterns, label || "answer", typed);
+      if (questionRe.test(customQuestion(el)) && !hasChoice(el)) queue("search", el, questionRe, patterns, label || "answer", typed || "");
     });
     return done;
   }
@@ -353,12 +360,20 @@
 
   async function pickSearch(input, text, patterns) {
     input.focus();
-    setValue(input, text);
-    press(input, "Enter");
-    let opts = await waitOptions(input, 1800);
+    let opts = [];
+    if (text) {
+      setValue(input, text);
+      press(input, "Enter");
+      opts = await waitOptions(input, 1800);
+    } else {
+      // A Yes/No (or short) list drawn as a search box: open it like a person would.
+      const control = input.closest('[class*="control"]') || input.parentElement || input;
+      clickLikeUser(control);
+      opts = await waitOptions(input, 800);
+    }
     if (!opts.length) { press(input, "ArrowDown"); opts = await waitOptions(input, 800); }
     const ok = opts.length && (await choose(opts, patterns));
-    if (!ok) { setValue(input, ""); press(input, "Escape"); return false; }
+    if (!ok) { if (text) setValue(input, ""); press(input, "Escape"); press(document.body, "Escape"); return false; }
     return true;
   }
 
@@ -403,16 +418,20 @@
   const rx = (re, not) => ({ test: (t) => re.test(t) && !(not && not.test(t)) });
   const esc = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const Q = {
-    over18: /\b(18|eighteen)\s+(years|or older|or over)|at least (18|eighteen)|over (the age of )?(18|eighteen)|legal (working )?age/,
-    prevEmp: /(previously|ever|formerly)\s+(been\s+)?(worked|an employee|employed)|worked (for|at|with) (this|our|the) (company|organi[sz]ation)|former employee/,
+    over18: /\b(18|eighteen)\s+(years|or older|or over|yrs)|at least (18|eighteen)|(over|above|older than) (the age of )?(18|eighteen)|age of (18|eighteen)|legal (working )?age|minimum (working )?age/,
+    prevEmp: /(previously|ever|formerly)\s+(been\s+)?(worked|an employee|employed|a (contractor|consultant))|worked (for|at|with) (this|our|the|us)\b|(current or )?former (employee|contractor)|employed by (us|this|our|the company)|employee of (this|our|the)/,
     relationship: rx(/personal relationship|related to (a |any )?(current )?(employee|team member)|family member.*(employed|works?)/, /government|public official/),
     restrict: /(agreement|obligation).*(restrict|limit)|non.?compete|restrictive covenant|restricts your ability/,
     govOfficial: rx(/government official|public official|politically exposed/, /related to|relative|family/),
     relatedOfficial: /(related to|relative of|family member of).*(government|public) official/,
     referral: /how did you (hear|find|learn)|how .*hear about|referral source|source of (your )?(application|referral)/,
-    auth: /(authori[sz]\w*|eligib\w*)\s+(to\s+)?work|legally\s+(able|permitted|entitled)\s+to\s+work|right\s+to\s+work/,
-    sponsor: /sponsor/,
-    relocate: /relocat/,
+    auth: /(authori[sz]\w*|eligib\w*)\s+(to\s+|for\s+)?(work|employment)|(legally|lawfully)\s+(able|permitted|entitled|allowed|authori[sz]ed)?\s*(to\s+)?work|right\s+to\s+work|(permitted|allowed|legal right)\s+to\s+work|employment eligibility|work (legally|lawfully)/,
+    citizen: rx(/(\bu\.?s\.?a?\.?|united states|american)\s+citizen|citizen(ship)?\s+of\s+the\s+(u\.?s\.?|united states)|are you a citizen\b/, /permanent resident|green card|visa|sponsor|authori[sz]ed|eligible/),
+    background: /background\s+(check|screen|investigation)|(pre.?employment|criminal)\s+(check|screen)/,
+    drugTest: /drug\s+(test|screen)|substance\s+(test|screen)/,
+    travel: /(willing|able|comfortable|open)\s+to\s+travel|travel\s+(required|requirement)|travel up to|\d+\s*%\s*travel/,
+    sponsor: /sponsor|(require|need)\w*\b.{0,40}\b(visa|immigration)/,
+    relocate: /relocat|(willing|open|able)\s+to\s+mov(e|ing)/,
     salary: /(salary|compensation|pay)\s+(expectation|requirement|range|desired)|desired\s+(salary|compensation|pay)|(expected|minimum|target|annual)\s+(base\s+)?(salary|compensation|pay)|salary expectations?/,
     notice: /notice\s+period/,
     start: /(earliest|available|when\s+can\s+you).*start|start.*(earliest|availab)/,
@@ -471,6 +490,10 @@
     set("needs_sponsorship", "visa sponsorship", Q.sponsor);
     set("willing_to_relocate", "willing to relocate", Q.relocate);
     set("over_18", "18 or older", Q.over18);
+    set("us_citizen", "US citizen", Q.citizen);
+    set("background_check_ok", "background check", Q.background);
+    set("drug_test_ok", "drug screening", Q.drugTest);
+    set("willing_to_travel", "willing to travel", Q.travel);
     set("previously_employed", "worked here before", Q.prevEmp);
     set("has_employee_relationship", "relationship with an employee", Q.relationship);
     set("restrictive_agreement", "work restriction agreement", Q.restrict);
@@ -1029,7 +1052,7 @@
 
   function contactAnswers(c, groups, out) {
     // Country first: a country can change which other fields the page shows.
-    if (c.country && answerChoice(/^country( ?\/ ?region)?$/, countryPatterns(c.country), groups, "country")) out.push("country");
+    if (c.country && answerChoice(/^country( ?\/ ?region)?$/, countryPatterns(c.country), groups, "country", c.country)) out.push("country");
     else if (c.country && textByLabel(/^country( ?\/ ?region)?$/, c.country)) out.push("country");
     if (textByLabel(/^(street )?address( line)?( 1| one)?$|^street( address)?$|^address 1$/, c.address_line1)) out.push("address");
     if (textByLabel(/^(address line 2|apartment|apt|suite|unit)\b|address( line)? (2|two)$/, c.address_line2)) out.push("address line 2");
