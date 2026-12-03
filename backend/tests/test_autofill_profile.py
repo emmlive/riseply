@@ -115,3 +115,12 @@ def test_clean_keeps_languages_and_new_answers():
     assert got["answers"]["work_states"] == "All states"
     assert got["answers"]["needs_sponsorship"] == ""
     assert svc.empty()["languages"] == []
+
+
+def test_citizenship_background_drug_and_travel_answers_are_saved(db):
+    _user(db)
+    r = client.put("/autofill-profile", json={"profile": {"answers": {
+        "us_citizen": "yes", "background_check_ok": "YES", "drug_test_ok": "no", "willing_to_travel": "maybe"}}})
+    a = r.json()["profile"]["answers"]
+    assert a["us_citizen"] == "yes" and a["background_check_ok"] == "yes" and a["drug_test_ok"] == "no"
+    assert a["willing_to_travel"] == ""          # not a yes/no: dropped

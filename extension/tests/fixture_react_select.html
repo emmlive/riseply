@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><title>react-select style form</title>
+<body>
+<style>.menu{border:1px solid #999}.hide{display:none}</style>
+<div id="q1" class="select-shell">
+  <label for="cit">Please note: We can only hire U.S. citizens for this position due to federal government contract requirements. Are you a U.S. citizen? *</label>
+  <div class="select__control"><div class="select__value-container"><div class="select__placeholder">Select...</div>
+    <input id="cit" role="combobox" aria-haspopup="true" aria-autocomplete="list" aria-expanded="false" /></div></div>
+  <div class="menu hide" role="listbox" id="m-cit"><div role="option">Yes</div><div role="option">No</div></div>
+</div>
+<div id="q2" class="select-shell">
+  <label for="ctry">Country</label>
+  <div class="select__control"><div class="select__value-container"><div class="select__placeholder">Select...</div>
+    <input id="ctry" role="combobox" aria-haspopup="true" aria-autocomplete="list" /></div></div>
+  <div class="menu hide" role="listbox" id="m-ctry"><div role="option">Canada +1</div><div role="option">United States +1</div></div>
+</div>
+<div id="q3" class="select-shell">
+  <label for="bg">Are you willing to undergo a pre-employment background check?</label>
+  <div class="select__control"><div class="select__value-container"><div class="select__single-value">Yes</div>
+    <input id="bg" role="combobox" aria-haspopup="true" aria-autocomplete="list" /></div></div>
+  <div class="menu hide" role="listbox"><div role="option">Yes</div><div role="option">No</div></div>
+</div>
+<script>
+  window.opened = [];
+  document.querySelectorAll(".select-shell").forEach((shell) => {
+    const ctl = shell.querySelector(".select__control"), menu = shell.querySelector(".menu");
+    ctl.addEventListener("mousedown", () => { menu.classList.remove("hide"); window.opened.push(shell.id); });
+    shell.querySelector("input").addEventListener("input", () => menu.classList.remove("hide"));   // typing opens the list, like react-select
+    menu.querySelectorAll("[role=option]").forEach((o) => o.addEventListener("click", () => {
+      const vc = shell.querySelector(".select__value-container");
+      vc.querySelector(".select__placeholder")?.remove();
+      let sv = vc.querySelector(".select__single-value");
+      if (!sv) { sv = document.createElement("div"); sv.className = "select__single-value"; vc.prepend(sv); }
+      sv.textContent = o.textContent; menu.classList.add("hide");
+    }));
+  });
+</script>

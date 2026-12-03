@@ -27,7 +27,7 @@ EEO_CHOICES = {
 ANSWER_KEYS = ("work_authorized_us", "needs_sponsorship", "willing_to_relocate",
                "over_18", "previously_employed", "has_employee_relationship",
                "restrictive_agreement", "government_official", "related_to_official",
-               "confirm_accurate")
+               "confirm_accurate", "us_citizen", "background_check_ok", "drug_test_ok", "willing_to_travel")
 TEXT_ANSWER_KEYS = {"salary_expectation": 60, "notice_period": 60, "earliest_start_date": 60, "pronouns": 30,
                     "referral_source": 60, "work_states": 120}
 # Where the person lives, for the address block on application forms.
