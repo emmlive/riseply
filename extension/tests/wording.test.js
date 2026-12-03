@@ -2,7 +2,7 @@
 // The same question worded differently by different employers is still recognised.
 const path = require("path"), assert = require("assert");
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
-const want = {auth: "yes", spons: "no", age: "yes", cit: "yes", drug: "yes", move: "no", former: "no", trav: "yes"};
+const want = { sp2: "no", au2: "yes", auth: "yes", spons: "no", age: "yes", cit: "yes", drug: "yes", move: "no", former: "no", trav: "yes"};
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
   const p = await b.newPage();
