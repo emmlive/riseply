@@ -425,7 +425,7 @@
     govOfficial: rx(/government official|public official|politically exposed/, /related to|relative|family/),
     relatedOfficial: /(related to|relative of|family member of).*(government|public) official/,
     referral: /how did you (hear|find|learn)|how .*hear about|referral source|source of (your )?(application|referral)/,
-    auth: /(authori[sz]\w*|eligib\w*)\s+(to\s+|for\s+)?(work|employment)|(legally|lawfully)\s+(able|permitted|entitled|allowed|authori[sz]ed)?\s*(to\s+)?work|right\s+to\s+work|(permitted|allowed|legal right)\s+to\s+work|employment eligibility|work (legally|lawfully)/,
+    auth: rx(/(authori[sz]\w*|eligib\w*)\s+(to\s+|for\s+)?(work|employment)|(legally|lawfully)\s+(able|permitted|entitled|allowed|authori[sz]ed)?\s*(to\s+)?work|right\s+to\s+work|(permitted|allowed|legal right)\s+to\s+work|employment eligibility|work (legally|lawfully)/, /sponsor|(require|need)\w*\b.{0,40}\b(visa|immigration)/),
     citizen: rx(/(\bu\.?s\.?a?\.?|united states|american)\s+citizen|citizen(ship)?\s+of\s+the\s+(u\.?s\.?|united states)|are you a citizen\b/, /permanent resident|green card|visa|sponsor|authori[sz]ed|eligible/),
     background: /background\s+(check|screen|investigation)|(pre.?employment|criminal)\s+(check|screen)/,
     drugTest: /drug\s+(test|screen)|substance\s+(test|screen)/,
