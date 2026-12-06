@@ -722,6 +722,7 @@ export default function CareerCoachPage() {
     stopDictation();
     stopSpeaking();
     setSpeakingId(null);
+    setPaused(null);
     setActive(null);
   }
 
@@ -852,6 +853,9 @@ export default function CareerCoachPage() {
   async function open(s: CareerCoachSession) {
     flushNotes();
     setError("");
+    stopSpeaking();
+    setSpeakingId(null);
+    setPaused(null);
     setActive(s);
     setMessages([]);
     setMapReplyId(null);
@@ -872,6 +876,7 @@ export default function CareerCoachPage() {
     if (!text.trim() || sending || !active) return;
     stopDictation();
     stopReveal();
+    setPaused(null);
     answerStart.current = null;
     restarts.current = 0;
     setElapsed(0);
@@ -1239,15 +1244,31 @@ export default function CareerCoachPage() {
                                      ...(m.screenshot && typeof m.screenshot_after === "number"
                                        ? [{ after: m.screenshot_after, node: <CoachScreenshot shot={m.screenshot} /> }] : []),
                                      ...(m.visual && typeof m.visual_after === "number"
-                                       ? [{ after: m.visual_after, pin: pinViz && m.id === lastCoachId, node: (
+                                       ? [{ after: m.visual_after, pin: pinViz && m.id === lastCoachId && (speakingId === m.id || reveal?.id === m.id || paused?.id === m.id), node: (
                                          <>
                                            {m.id === lastCoachId && (
                                              <button type="button" className="cc-pin-btn" aria-pressed={pinViz} onClick={togglePin}
-                                                     title="Keep the picture on screen while you read the explanation">
-                                               {pinViz ? "📌 Pinned" : "📌 Pin it"}
+                                                     title="While the coach explains the picture, keep it on screen with the play controls under it">
+                                               {pinViz ? "📌 Auto-pin on" : "📌 Auto-pin off"}
                                              </button>
                                            )}
-                                           <VisualDiagram visual={m.visual} focus={speakingId === m.id && spokenAt >= 0 ? focusIndex(m.visual, spokenWordList(m.content), spokenAt) : -1} />
+                                           <div className="cc-pin-body">
+                                             <VisualDiagram visual={m.visual} focus={speakingId === m.id && spokenAt >= 0 ? focusIndex(m.visual, spokenWordList(m.content), spokenAt) : -1} />
+                                           </div>
+                                           {pinViz && m.id === lastCoachId && (speakingId === m.id || reveal?.id === m.id || paused?.id === m.id) && (
+                                             <div className="cc-pin-bar">
+                                               {canSpeak && (
+                                                 <button className="btn btn-primary btn-sm" onClick={() => playMessage(m)}>
+                                                   {speakingId === m.id ? "⏸ Pause" : paused?.id === m.id ? "▶ Resume" : "▶ Listen"}
+                                                 </button>
+                                               )}
+                                               {paused?.id === m.id && <button className="btn btn-ghost btn-sm" onClick={() => startSpeaking(m)}>↺ From the top</button>}
+                                               {active?.status === "in_progress" && !IN_CHARACTER.includes(active.session_type) && !sending && messages.length > 1 &&
+                                                 REEXPLAIN.map((r) => (
+                                                   <button key={r.style} className="btn btn-ghost btn-sm" onClick={() => send({ text: r.message, style: r.style })}>{r.label}</button>
+                                                 ))}
+                                             </div>
+                                           )}
                                          </>) }] : []),
                                    ]} />
                       ) : m.content}
