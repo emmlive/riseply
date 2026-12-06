@@ -5,6 +5,7 @@ import Link from "next/link";
 import { api, CoachCourse, CoachCourseListItem, CoachReplyRating, CareerCoachMessage, CareerCoachSession, CareerCoachSessionType, CareerCoachVisualKind, formatWhen, LearningStyle, LibraryItem, QuizOptions } from "@/lib/api";
 import ResourceCard from "@/components/ResourceCard";
 import VisualDiagram from "@/components/VisualDiagram";
+import CoachScreenshot from "@/components/CoachScreenshot";
 import { focusIndex } from "@/lib/whiteboard";
 import { CONFIRM_MS, heardTail, needsConfirm, parseInterruption, restAfterWait, sentenceStart } from "@/lib/interrupt";
 import CoachVideos from "@/components/CoachVideos";
@@ -1157,14 +1158,20 @@ export default function CareerCoachPage() {
                         <CoachText text={m.content} notes={notes} onSaveCue={saveCue}
                                    spokenAt={speakingId === m.id ? spokenAt : null}
                                    reveal={reveal?.id === m.id ? reveal.count : undefined}
-                                   inline={m.visual && typeof m.visual_after === "number"
-                                     ? { after: m.visual_after, node: <VisualDiagram visual={m.visual} focus={speakingId === m.id && spokenAt >= 0 ? focusIndex(m.visual, spokenWordList(m.content), spokenAt) : -1} /> }
-                                     : undefined} />
+                                   inline={[
+                                     ...(m.screenshot && typeof m.screenshot_after === "number"
+                                       ? [{ after: m.screenshot_after, node: <CoachScreenshot shot={m.screenshot} /> }] : []),
+                                     ...(m.visual && typeof m.visual_after === "number"
+                                       ? [{ after: m.visual_after, node: <VisualDiagram visual={m.visual} focus={speakingId === m.id && spokenAt >= 0 ? focusIndex(m.visual, spokenWordList(m.content), spokenAt) : -1} /> }] : []),
+                                   ]} />
                       ) : m.content}
                       {m.role === "user" && m.delivery && (
                         <div className="cc-delivery" title="Measured from your spoken answer">
                           🎙 {deliveryLabel(m.delivery)}{paceNote(m.delivery) ? ` · ${paceNote(m.delivery)}` : ""}
                         </div>
+                      )}
+                      {reveal?.id !== m.id && m.screenshot && !(m.role === "assistant" && typeof m.screenshot_after === "number") && (
+                        <CoachScreenshot shot={m.screenshot} />
                       )}
                       {reveal?.id !== m.id && m.visual && !(m.role === "assistant" && typeof m.visual_after === "number") && (
                         <VisualDiagram visual={m.visual} focus={speakingId === m.id && spokenAt >= 0 ? focusIndex(m.visual, spokenWordList(m.content), spokenAt) : -1} />
@@ -1565,7 +1572,7 @@ function CoachText({ text, notes, onSaveCue, spokenAt = null, reveal, inline }: 
   text: string; notes: string; onSaveCue: (style: CueStyle, text: string) => void;
   spokenAt?: number | null; reveal?: number;
   // A picture that goes right after line `after` of the text (e.g. "Here's what the diagram looks like").
-  inline?: { after: number; node: React.ReactNode };
+  inline?: { after: number; node: React.ReactNode }[];
 }) {
   const layout = useMemo(() => layoutCoachText(text), [text]);
   const speaking = spokenAt !== null;
@@ -1630,16 +1637,17 @@ function CoachText({ text, notes, onSaveCue, spokenAt = null, reveal, inline }: 
     );
   });
 
-  if (inline) {
-    // The picture appears once the line that introduces it has been typed in.
-    const intro = layout.lines[inline.after];
-    const lastWord = !intro ? -1 : intro.kind === "cue" ? intro.end - 1
-      : intro.kind === "text" ? Math.max(-1, ...intro.parts.flatMap((p) => p.toks.map((t) => t.w))) : -1;
-    const ready = !typing || reveal! > lastWord;
-    const at = Math.min(inline.after + 1, body.length);
-    body.splice(at, 0, ready
-      ? <div key="inline-visual" className="cc-inline-visual">{inline.node}</div>
-      : null);
+  if (inline && inline.length) {
+    // Each picture appears once the line that introduces it has been typed in.
+    // Later positions are placed first so earlier indexes stay valid.
+    [...inline].sort((x, y) => y.after - x.after).forEach((it, k) => {
+      const intro = layout.lines[it.after];
+      const lastWord = !intro ? -1 : intro.kind === "cue" ? intro.end - 1
+        : intro.kind === "text" ? Math.max(-1, ...intro.parts.flatMap((p) => p.toks.map((t) => t.w))) : -1;
+      const ready = !typing || reveal! > lastWord;
+      const at = Math.min(it.after + 1, body.length);
+      body.splice(at, 0, ready ? <div key={`inline-${it.after}-${k}`} className="cc-inline-visual">{it.node}</div> : null);
+    });
   }
   if (!typing) return <>{body}</>;
   // The typing copy is silent to screen readers; they get the whole reply at once.

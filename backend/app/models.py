@@ -3,7 +3,7 @@ from sqlalchemy import (
     Column, Integer, String, Text, DateTime, Date, Boolean, ForeignKey,
     UniqueConstraint, func, LargeBinary,
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, deferred
 
 from app.database import Base
 
@@ -658,6 +658,49 @@ class LibraryItem(Base):
     cost = Column(String, default="free")  # free|freemium|paid
     active = Column(Boolean, default=True, server_default="true")
     created_at = Column(DateTime, default=datetime.utcnow, server_default=func.now())
+
+
+class Screenshot(Base):
+    """A real screenshot in the Screenshot Library (Active Directory Users and
+    Computers, an Okta admin page, ...). Admin-uploaded. The Career Coach may
+    show one only by id ([[shot:ID]]), never an image it found or made up, so
+    what a learner sees is always a vetted picture. The bytes are re-encoded
+    on upload (metadata stripped, size capped) and `data` is deferred so a
+    listing never loads them."""
+    __tablename__ = "screenshots"
+
+    id = Column(Integer, primary_key=True)
+    title = Column(String, nullable=False)
+    application = Column(String, default="")        # e.g. "Microsoft Active Directory"
+    fields = Column(Text, default="")               # comma-separated topic tags
+    caption = Column(Text, default="")              # what it shows and what to notice
+    alt_text = Column(Text, default="")
+    source = Column(String, default="")             # where it came from / rights note
+    mime = Column(String, default="image/webp")
+    width = Column(Integer, default=0)
+    height = Column(Integer, default=0)
+    size = Column(Integer, default=0)
+    data = deferred(Column(LargeBinary))
+    active = Column(Boolean, default=True, server_default="true")
+    uploaded_by = Column(Integer, default=None)
+    created_at = Column(DateTime, default=datetime.utcnow, server_default=func.now())
+
+
+class ScreenshotWish(Base):
+    """A screenshot the coach wanted to show but the library didn't have
+    ([[want-shot: ...]]). One row per distinct request, counted, so the admin
+    sees what to capture next. Holds the coach's short description only --
+    never the learner's words."""
+    __tablename__ = "screenshot_wishes"
+
+    id = Column(Integer, primary_key=True)
+    key = Column(String, unique=True, nullable=False)   # normalised wanted text
+    wanted = Column(String, nullable=False)
+    topic = Column(String, default="")                   # the lesson topic it came up in
+    count = Column(Integer, default=1)
+    resolved = Column(Boolean, default=False, server_default="false")
+    first_seen = Column(DateTime, default=datetime.utcnow, server_default=func.now())
+    last_seen = Column(DateTime, default=datetime.utcnow, server_default=func.now())
 
 
 class DiscountCode(Base):
