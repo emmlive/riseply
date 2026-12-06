@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, defer
 from app.database import get_db
 from app.security import get_current_user
 from app import models, schemas
-from app.services import resume_facts, resume_rewrite, usage
+from app.services import resume_facts, resume_learning, resume_rewrite, usage
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
 
@@ -92,6 +92,12 @@ def download_resume_text(
                     headers={"Content-Disposition": f'attachment; filename="{stem}.{payload.format}"'})
 
 
+@router.get("/learning", response_model=list[schemas.ResumeLearningOut])
+def learning_options(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """Courses and lessons the person has worked through, to offer as training on a rewritten resume."""
+    return resume_learning.options(db, user.id)
+
+
 @router.post("/rewrite", response_model=schemas.ResumeRewriteOut)
 def rewrite_resume(
     payload: schemas.ResumeRewriteIn,
@@ -113,7 +119,8 @@ def rewrite_resume(
         raise HTTPException(status_code=422, detail="Add your resume first, then Riseply can rewrite it.")
     usage.check_and_increment(db, user, "resume_rewrite", 1)
     try:
-        label, text = resume_rewrite.rewrite(base_text, payload.focus, resume_facts.for_prompt(db, user.id))
+        label, text = resume_rewrite.rewrite(base_text, payload.focus, resume_facts.for_prompt(db, user.id),
+                                            resume_learning.lines(db, user.id, payload.learned), payload.keep)
     except ValueError as e:
         usage.decrement(db, user.id, "resume_rewrite", 1)
         raise HTTPException(status_code=502, detail=f"{e} Your resume is unchanged. Try a shorter direction, or try again.")

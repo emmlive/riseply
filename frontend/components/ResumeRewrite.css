@@ -10,3 +10,6 @@
 .rr-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
 .rr-error { color: #B23B3B; font-size: 13px; }
 .rr-ok { color: #1F6F5C; font-weight: 600; }
+
+.rr-learn { border: 0; margin: 10px 0 0; padding: 0; }
+.rr-learn .rr-check { margin: 4px 0; align-items: flex-start; }
