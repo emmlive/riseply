@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { api, CoachCourse, CoachCourseListItem, CoachReplyRating, CareerCoachMessage, CareerCoachSession, CareerCoachSessionType, CareerCoachVisualKind, formatWhen, LearningStyle, LibraryItem, QuizOptions } from "@/lib/api";
+import { api, downloadFile, CoachCourse, CoachCourseListItem, CoachReplyRating, CareerCoachMessage, CareerCoachSession, CareerCoachSessionType, CareerCoachVisualKind, formatWhen, LearningStyle, LibraryItem, QuizOptions } from "@/lib/api";
 import ResourceCard from "@/components/ResourceCard";
 import VisualDiagram from "@/components/VisualDiagram";
 import CoachScreenshot from "@/components/CoachScreenshot";
@@ -430,6 +430,17 @@ export default function CareerCoachPage() {
     const parts = messages.filter((m) => m.role === "assistant" && m.id > 0).map((m) => noteText(m.content)).filter(Boolean);
     if (!parts.length) return;
     setSaveDraft({ title: `${active.topic}: lesson notes`, content: parts.join("\n\n---\n\n").slice(0, 20000), source: "coach_reply", sourceLabel: noteLabel(active), sessionId: active.id });
+  }
+
+  const [dlOpen, setDlOpen] = useState(false);
+  async function downloadNotes(fmt: "pdf" | "docx" | "md") {
+    if (!active) return;
+    setDlOpen(false);
+    try {
+      await downloadFile(`/career-coach/sessions/${active.id}/download?format=${fmt}`, `lesson-notes.${fmt}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't download the notes.");
+    }
   }
 
   function saveFeedback() {
@@ -1112,6 +1123,18 @@ export default function CareerCoachPage() {
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
                   {!IN_CHARACTER.includes(active.session_type) && messages.some((m) => m.role === "assistant" && m.id > 0) && (
                     <button className="btn btn-ghost btn-sm" onClick={saveLesson}>Save lesson notes</button>
+                  )}
+                  {!IN_CHARACTER.includes(active.session_type) && messages.some((m) => m.role === "assistant" && m.id > 0) && (
+                    <div style={{ position: "relative" }}>
+                      <button className="btn btn-ghost btn-sm" aria-haspopup="menu" aria-expanded={dlOpen} onClick={() => setDlOpen((o) => !o)}>Download notes</button>
+                      {dlOpen && (
+                        <div role="menu" className="card" style={{ position: "absolute", right: 0, top: "calc(100% + 4px)", zIndex: 20, padding: 6, display: "grid", gap: 2, minWidth: 150 }}>
+                          <button role="menuitem" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => downloadNotes("pdf")}>PDF</button>
+                          <button role="menuitem" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => downloadNotes("docx")}>Word (.docx)</button>
+                          <button role="menuitem" className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start" }} onClick={() => downloadNotes("md")}>Text (.md)</button>
+                        </div>
+                      )}
+                    </div>
                   )}
                   <button className="btn btn-ghost btn-sm" onClick={closeSession}>Close session</button>
                 </div>

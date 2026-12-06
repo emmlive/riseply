@@ -1,7 +1,7 @@
 import json
 from datetime import datetime
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -11,6 +11,7 @@ from app.services import career_coach as career_coach_service
 from app.services import usage, rise_index, safety_flags
 from app.services import library as library_service
 from app.services import screenshots as screenshots_service
+from app.services import lesson_export, doc_export
 from app.services import visuals as visuals_service
 from app.services import discord_notify
 from app.services import videos as videos_service
@@ -369,6 +370,40 @@ def get_notes(
     _get_owned_session(db, session_id, user.id)
     note = db.query(models.CareerCoachNote).filter_by(session_id=session_id, user_id=user.id).first()
     return note or schemas.CareerCoachNoteOut()
+
+
+_EXPORT_TYPES = {
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "md": "text/markdown; charset=utf-8",
+}
+
+
+@router.get("/sessions/{session_id}/download")
+def download_notes(
+    session_id: int,
+    format: str = "pdf",
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    """The lesson as a file to study from later: what the coach covered, the
+    module recap, the person's own notepad and the library reading it pointed
+    to. Not metered, no model call, and only the owner can download it."""
+    if format not in _EXPORT_TYPES:
+        raise HTTPException(status_code=400, detail="Choose PDF, Word or text.")
+    session = _get_owned_session(db, session_id, user.id)
+    msgs = _messages_out(db, _history(db, session_id, user.id))
+    if not any(m.role == "assistant" and (m.content or "").strip() for m in msgs):
+        raise HTTPException(status_code=400, detail="There's nothing to download yet. Ask the coach something first.")
+    note = db.query(models.CareerCoachNote).filter_by(session_id=session_id, user_id=user.id).first()
+    recap = schemas.CareerCoachSessionOut.model_validate(session).recap
+    md = lesson_export.lesson_markdown(session, msgs, note.content if note else "", recap, type_label=session.session_type.title())
+    body = lesson_export.render(md, format, session.topic or "Lesson notes")
+    body = body.encode("utf-8") if isinstance(body, str) else body
+    return Response(content=body, media_type=_EXPORT_TYPES[format], headers={
+        "Content-Disposition": f'attachment; filename="{doc_export.safe_name((session.topic or "lesson") + " lesson notes", format)}"',
+        "Cache-Control": "no-store",
+    })
 
 
 @router.put("/sessions/{session_id}/notes", response_model=schemas.CareerCoachNoteOut)
