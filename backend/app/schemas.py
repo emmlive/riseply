@@ -1672,6 +1672,15 @@ class SavedResumeCreate(BaseModel):
 class ResumeRewriteIn(BaseModel):
     resume_id: Optional[int] = None          # which saved resume; blank = the default
     focus: str = Field(min_length=8, max_length=600)
+    # Ids from GET /resumes/learning: study to show as training, not as job experience.
+    learned: list[str] = Field(default_factory=list, max_length=12)
+    keep: Literal["fit", "all", "brief"] = "fit"
+
+
+class ResumeLearningOut(BaseModel):
+    id: str
+    title: str
+    detail: str
 
 
 class ResumeDownloadIn(BaseModel):
