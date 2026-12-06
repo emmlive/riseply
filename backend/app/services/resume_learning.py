@@ -35,23 +35,34 @@ def _course_entry(c: models.CoachCourse) -> dict | None:
     if not done:
         return None
     title = _line(c.title or data.get("title") or c.topic, 120)
+    short = _short(title)
     status = "completed" if len(done) >= len(mods) else "in progress"
     goals = [_line(g, 140) for m in done for g in (m.get("objectives") or [])][:8]
     text = (f"Course: {title} ({status}, {len(done)} of {len(mods)} modules finished). "
             f"Finished modules: {'; '.join(_line(m.get('title'), 90) for m in done)}."
             + (f" What the finished modules taught: {'; '.join(goals)}." if goals else ""))
-    return {"id": f"course:{c.id}", "title": title, "detail": f"{status.capitalize()}: {len(done)} of {len(mods)} modules", "text": text}
+    return {"id": f"course:{c.id}", "title": short, "detail": f"{status.capitalize()}: {len(done)} of {len(mods)} modules", "text": text}
+
+
+def _short(t: str, n: int = 60) -> str:
+    return t if len(t) <= n else t[: n - 1].rsplit(" ", 1)[0].rstrip(",;: ") + "…"
 
 
 def _session_entry(s: models.CareerCoachSession) -> dict | None:
-    topic = _line(s.topic, 120)
-    if not topic:
+    """A lesson counts only for the goals the coach marked as covered; one that was opened and not taught is left out."""
+    topic = _line(s.topic, 160)
+    plan = _json(s.plan, {})
+    goals = [_line(g, 140) for g in (plan.get("goals") or [])] if isinstance(plan, dict) else []
+    covered = sorted({int(i) for i in (plan.get("covered") or []) if str(i).isdigit() and 1 <= int(i) <= len(goals)}) if isinstance(plan, dict) else []
+    if not topic or not covered:
         return None
     recap = _json(s.recap, {})
-    points = [_line(p, 140) for p in (recap.get("key_points") or [])][:4] if isinstance(recap, dict) else []
-    status = "completed" if s.status == "completed" else "in progress"
-    text = f"Lesson: {topic} ({_line(s.target_role, 80)}; {status})." + (f" Covered: {'; '.join(points)}." if points else "")
-    return {"id": f"session:{s.id}", "title": topic, "detail": f"Lesson, {status}", "text": text}
+    points = [_line(p, 140) for p in (recap.get("key_points") or [])][:3] if isinstance(recap, dict) else []
+    status = "completed" if len(covered) >= len(goals) else "in progress"
+    text = (f"Lesson: {topic} ({_line(s.target_role, 80)}; {status}, {len(covered)} of {len(goals)} goals covered). "
+            f"Goals covered: {'; '.join(goals[i - 1] for i in covered[:5])}."
+            + (f" Key points: {'; '.join(points)}." if points else ""))
+    return {"id": f"session:{s.id}", "title": _short(topic), "detail": f"Lesson, {len(covered)} of {len(goals)} goals covered", "text": text}
 
 
 def entries(db: Session, user_id: int) -> list[dict]:
