@@ -2,6 +2,7 @@ import re
 
 from app.services.job_buddy import client, MODEL
 from app.services import library as library_service
+from app.services import screenshots as screenshots_service
 from app.services import visuals as visuals_service
 from app.services import coach_notebook, lesson as lesson_service, study_quiz
 from app.services.coaching import _split_marker_response, TOPIC_MARKER, SCORE_MARKER, SEPARATOR
@@ -230,7 +231,7 @@ def cues_as_text(text: str) -> str:
     return "\n".join(_CUE_LINE.sub(spell, line) for line in (text or "").split("\n"))
 
 
-_KEEP = re.compile(r"(\[\[visual\]\].*?\[\[/visual\]\]|\[\[lib:\d+\]\]|\[\[cue:[a-z]+\]\])", re.DOTALL | re.IGNORECASE)
+_KEEP = re.compile(r"(\[\[visual\]\].*?\[\[/visual\]\]|\[\[lib:\d+\]\]|\[\[shot:\d+\]\]|\[\[cue:[a-z]+\]\])", re.DOTALL | re.IGNORECASE)
 _EMOJI = re.compile(
     "[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F000-\U0001F2FF\U0000FE0F\U0000200D\U00002B00-\U00002BFF]"
 )
@@ -362,7 +363,8 @@ Still begin the line with the TOPIC marker as instructed."""
 
 
 def start_session(session_type: str, target_role: str, topic: str, resume_text: str, library: list | None = None, learning_style: str = "auto",
-                  voice: bool = False, notebook: list | None = None, quiz_notes: list | None = None, module: str = "") -> dict:
+                  voice: bool = False, notebook: list | None = None, quiz_notes: list | None = None, module: str = "",
+                  screenshots: list | None = None) -> dict:
     """Returns {"topic": str, "opening_message": str}. Same TOPIC: marker
     contract as services/coaching.py so the topic is persisted without a
     second round trip."""
@@ -396,6 +398,8 @@ a few words, even if one was given to you above):
 {study_quiz.start_block(quiz_notes) if session_type in lesson_service.LESSON_TYPES else ""}
 
 {library_service.prompt_block(library or [])}
+
+{screenshots_service.prompt_block(screenshots or []) if session_type in lesson_service.LESSON_TYPES else ""}
 
 {_context(resume_text, target_role)}
 """
@@ -514,7 +518,7 @@ Do not restart or repeat the whole explanation. Then, in one short line, offer t
 def reply(session_type: str, target_role: str, topic: str, resume_text: str, history: list[dict], new_message: str, library: list | None = None,
           learning_style: str = "auto", style: str | None = None, voice: bool = False,
           visual_kind: str | None = None, notebook: list | None = None, plan: dict | None = None,
-          quiz_notes: list | None = None, quiz_finished: bool = False,
+          quiz_notes: list | None = None, quiz_finished: bool = False, screenshots: list | None = None,
           interrupted: bool = False, heard_up_to: str = "", module: str = "", images: list | None = None,
           minutes_left: int | None = None) -> str:
     system_prompt = f"""You are a practical career coach running a live
@@ -542,6 +546,8 @@ above.
 {study_quiz.reply_block(quiz_notes, quiz_finished) if session_type in lesson_service.LESSON_TYPES else ""}
 
 {library_service.prompt_block(library or [])}
+
+{screenshots_service.prompt_block(screenshots or []) if session_type in lesson_service.LESSON_TYPES else ""}
 
 {_context(resume_text, target_role)}
 """
@@ -602,7 +608,7 @@ def finish_session(session_type: str, target_role: str, topic: str, resume_text:
     the model didn't follow the format -- stored as "not scored" rather
     than a guessed number."""
     transcript = "\n\n".join(
-        f"{'COACH' if m['role'] == 'assistant' else 'PERSON'}: {cues_as_text(m['content'])}"
+        f"{'COACH' if m['role'] == 'assistant' else 'PERSON'}: {screenshots_service.strip_markers(cues_as_text(m['content']))}"
         + (f"\n{delivery_line(m['delivery'])}" if m.get("delivery") else "")
         for m in history
     )

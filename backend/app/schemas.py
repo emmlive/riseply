@@ -583,6 +583,40 @@ class LibraryItemIn(BaseModel):
         return out
 
 
+class ScreenshotOut(BaseModel):
+    """A Screenshot Library entry as the admin page and the coach see it (never the bytes)."""
+    id: int
+    title: str
+    application: str = ""
+    fields: list[str] = []
+    caption: str = ""
+    alt_text: str = ""
+    source: str = ""
+    width: int = 0
+    height: int = 0
+    size: int = 0
+    active: bool = True
+
+    model_config = {"from_attributes": True}
+
+    @field_validator("fields", mode="before")
+    @classmethod
+    def _split(cls, v):
+        if isinstance(v, str):
+            return [t for t in v.split(",") if t]
+        return v or []
+
+
+class ScreenshotWishOut(BaseModel):
+    id: int
+    wanted: str
+    topic: str = ""
+    count: int = 1
+    resolved: bool = False
+
+    model_config = {"from_attributes": True}
+
+
 class LibraryItemOut(BaseModel):
     id: int
     title: str
@@ -617,6 +651,9 @@ class CareerCoachMessageOut(BaseModel):
     visual: VisualOut | None = None
     # The picture goes right after this line of `content` (0-based); None = at the end.
     visual_after: int | None = None
+    # A real screenshot from the Screenshot Library, placed the same way.
+    screenshot: ScreenshotOut | None = None
+    screenshot_after: int | None = None
     # How a spoken answer was delivered (voice interview), when it was.
     delivery: DeliveryStats | None = None
     # Updated lesson checklist after this reply (learning sessions only).

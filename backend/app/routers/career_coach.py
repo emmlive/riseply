@@ -10,6 +10,7 @@ from app.security import get_current_user
 from app.services import career_coach as career_coach_service
 from app.services import usage, rise_index, safety_flags
 from app.services import library as library_service
+from app.services import screenshots as screenshots_service
 from app.services import visuals as visuals_service
 from app.services import discord_notify
 from app.services import videos as videos_service
@@ -53,6 +54,10 @@ def _active_library(db: Session) -> list[models.LibraryItem]:
     return db.query(models.LibraryItem).filter(models.LibraryItem.active.is_(True)).all()
 
 
+def _active_screenshots(db: Session) -> list[models.Screenshot]:
+    return db.query(models.Screenshot).filter(models.Screenshot.active.is_(True)).all()
+
+
 def _delivery_of(m: models.CareerCoachMessage) -> schemas.DeliveryStats | None:
     if not (m.delivery or "").strip():
         return None
@@ -70,14 +75,21 @@ def _messages_out(db: Session, rows: list[models.CareerCoachMessage]) -> list[sc
     by_id = {}
     if ids:
         by_id = {i.id: i for i in db.query(models.LibraryItem).filter(models.LibraryItem.id.in_(ids)).all()}
+    shot_ids = {int(i) for m in rows for i in screenshots_service.MARKER_RE.findall(m.content or "")}
+    shots_by_id = {}
+    if shot_ids:   # image bytes are deferred columns, so this loads captions only
+        shots_by_id = {i.id: i for i in db.query(models.Screenshot).filter(models.Screenshot.id.in_(shot_ids)).all()}
     out = []
     for m in rows:
         text, items = library_service.resolve(m.content or "", by_id)
+        text, shot, shot_after = screenshots_service.extract_placed(text, shots_by_id)
         text, visual, after = visuals_service.extract_placed(text)
         out.append(schemas.CareerCoachMessageOut(
             id=m.id, role=m.role, content=text, created_at=m.created_at,
             resources=[schemas.LibraryItemOut.model_validate(i) for i in items],
             visual=visual, visual_after=after if visual else None,
+            screenshot=schemas.ScreenshotOut.model_validate(shot) if shot else None,
+            screenshot_after=shot_after if shot else None,
             delivery=_delivery_of(m),
         ))
     return out
@@ -122,11 +134,12 @@ def start_session(
     if payload.session_type in lesson_service.LESSON_TYPES and (payload.quiz_all or payload.quiz_folder_id is not None):
         quiz = study_quiz.pick(db, user.id, payload.quiz_folder_id, payload.quiz_all)
     offered = library_service.retrieve(_active_library(db), f"{target_role} {payload.topic}")
+    offered_shots = screenshots_service.retrieve(_active_screenshots(db), f"{target_role} {payload.topic}")
     try:
         result = career_coach_service.start_session(
             payload.session_type, target_role, payload.topic, user.resume_text, library=offered,
             learning_style=payload.learning_style, voice=payload.voice, notebook=notes,
-            quiz_notes=quiz, module=module_brief,
+            quiz_notes=quiz, module=module_brief, screenshots=offered_shots,
         )
     except Exception as e:
         usage.decrement(db, user.id, ACTION, 1)
@@ -152,8 +165,10 @@ def start_session(
     db.commit()
     db.refresh(session)
 
+    opening_text, wants = screenshots_service.guard(result["opening_message"], {i.id for i in offered_shots})
+    screenshots_service.record_wants(db, wants, session.topic)
     opening_text = visuals_service.sanitize(
-        library_service.strip_unoffered_markers(result["opening_message"], {i.id for i in offered})
+        library_service.strip_unoffered_markers(opening_text, {i.id for i in offered})
     )
     opening_text = career_coach_service.limit_cues(opening_text)
     opening_text = career_coach_service.strip_praise_opener(opening_text, payload.session_type)
@@ -211,6 +226,9 @@ def send_message(
     offered = library_service.retrieve(
         _active_library(db), f"{session.target_role} {session.topic} {payload.message}",
     )
+    offered_shots = screenshots_service.retrieve(
+        _active_screenshots(db), f"{session.target_role} {session.topic} {payload.message}",
+    )
 
     module_brief = ""
     if session.course_id and session.module_id:
@@ -236,7 +254,7 @@ def send_message(
             quiz_notes=study_quiz.load(db, user.id, session.quiz_notes), quiz_finished=bool(session.quiz_result),
             interrupted=payload.interrupted, heard_up_to=payload.heard_up_to, module=module_brief,
             images=[i.model_dump() for i in payload.images] or None,
-            minutes_left=payload.minutes_left,
+            minutes_left=payload.minutes_left, screenshots=offered_shots,
         )
         reply_text, quiz_result = study_quiz.extract_result(reply_text)
         if quiz_result and not session.quiz_result:
@@ -250,6 +268,8 @@ def send_message(
                 db.commit()
         else:
             reply_text, _ = lesson_service.extract_covered(reply_text, 0)
+        reply_text, wants = screenshots_service.guard(reply_text, {i.id for i in offered_shots})
+        screenshots_service.record_wants(db, wants, session.topic)
         reply_text = visuals_service.sanitize(
             library_service.strip_unoffered_markers(reply_text, {i.id for i in offered})
         )

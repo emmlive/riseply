@@ -11,7 +11,7 @@ from app.migrate import run_migration
 from app.kb_seed import seed_kb_if_empty
 from app.library_seed import seed_library_if_empty
 from app.rate_limit import limiter
-from app.routers import auth, me, profiles, pipeline, billing, interview, job_buddy, rise_index, support, admin, internal, org_buddy, kb, extension, resumes, sso, bookmarklet, calendar, career_coach, library, discounts, discord, study, progress, feedback, skill_gap, fit_score, networking, company_brief, career_path, resume_facts, task_guides, coach_courses, exams, autofill_profile, career_programs
+from app.routers import auth, me, profiles, pipeline, billing, interview, job_buddy, rise_index, support, admin, internal, org_buddy, kb, extension, resumes, sso, bookmarklet, calendar, career_coach, library, screenshots, discounts, discord, study, progress, feedback, skill_gap, fit_score, networking, company_brief, career_path, resume_facts, task_guides, coach_courses, exams, autofill_profile, career_programs
 
 def _fail_orphaned_match_runs() -> None:
     """Searches and the daily batch run inside this web process, so any run
@@ -160,6 +160,7 @@ app.include_router(progress.router)
 app.include_router(feedback.router)
 app.include_router(feedback.admin_router)
 app.include_router(library.router)
+app.include_router(screenshots.router)
 app.include_router(discounts.router)
 app.include_router(discord.router)
 app.include_router(rise_index.router)

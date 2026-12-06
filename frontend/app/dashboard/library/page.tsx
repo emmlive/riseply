@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, LibraryItem, LibraryItemInput, LibraryResourceType, User } from "@/lib/api";
+import Link from "next/link";
 import ResourceCard from "@/components/ResourceCard";
 
 // The Library: curated learning resources. Everyone can browse and
@@ -136,6 +137,7 @@ export default function LibraryPage() {
             <input type="checkbox" checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)} /> Free only
           </label>
           {isAdmin && <button className="btn btn-primary btn-sm" onClick={() => startEdit()}>Add resource</button>}
+          {isAdmin && <Link className="btn btn-ghost btn-sm" href="/dashboard/screenshots">Screenshots</Link>}
         </div>
       </div>
 

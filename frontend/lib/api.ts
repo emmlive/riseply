@@ -620,6 +620,43 @@ export interface LibraryItem {
 
 export type LibraryItemInput = Omit<LibraryItem, "id">;
 
+// A real screenshot from the Screenshot Library (admin-managed). The bytes are
+// loaded separately, with the sign-in token, by screenshotUrl().
+export interface ScreenshotInfo {
+  id: number;
+  title: string;
+  application: string;
+  fields: string[];
+  caption: string;
+  alt_text: string;
+  source: string;
+  width: number;
+  height: number;
+  size: number;
+  active: boolean;
+}
+
+export interface ScreenshotWish { id: number; wanted: string; topic: string; count: number; resolved: boolean }
+
+const shotUrls = new Map<number, Promise<string>>();
+
+/** A blob: address for a library screenshot (the image route needs the sign-in token, which an <img> tag can't send). Cached per id. */
+export function screenshotUrl(id: number, fresh = false): Promise<string> {
+  if (fresh) shotUrls.delete(id);
+  let p = shotUrls.get(id);
+  if (!p) {
+    const token = getToken();
+    p = fetch(`${API_URL}/screenshots/${id}/image`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Couldn't load that screenshot.");
+        return URL.createObjectURL(await res.blob());
+      });
+    p.catch(() => shotUrls.delete(id));
+    shotUrls.set(id, p);
+  }
+  return p;
+}
+
 export type LearningStyle = "auto" | "visual" | "handson" | "story" | "stepbystep";
 
 // A diagram the coach drew while teaching. Data only -- the frontend
@@ -653,6 +690,9 @@ export interface CareerCoachMessage extends CoachingMessage {
   visual?: CareerCoachVisual | null;
   // The picture goes right after this line (0-based) of the message; absent = at the end.
   visual_after?: number | null;
+  // A real screenshot the coach showed, and the line (0-based) it follows; absent = at the end.
+  screenshot?: ScreenshotInfo | null;
+  screenshot_after?: number | null;
   // Updated lesson checklist after this reply (learning sessions).
   lesson?: CoachLesson | null;
   quiz_result?: string;
