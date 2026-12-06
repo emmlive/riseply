@@ -37,7 +37,11 @@ def setup():
     c = models.CoachCourse(user_id=u.id, target_role="IAM Associate", title="Anchor Your IAM Story", data=json.dumps(data), done=json.dumps(["m1"]))
     untouched = models.CoachCourse(user_id=u.id, target_role="X", title="Nothing done", data=json.dumps(data), done="[]")
     theirs = models.CoachCourse(user_id=other.id, target_role="Y", title="Secret course", data=json.dumps(data), done=json.dumps(["m1"]))
-    db.add_all([c, untouched, theirs]); db.commit()
+    taught = models.CareerCoachSession(user_id=u.id, session_type="upskill", target_role="IAM Associate",
+                                       topic="Zero trust " + "and more " * 12, plan=json.dumps({"goals": ["Define zero trust", "Name its pillars"], "covered": [1]}))
+    opened = models.CareerCoachSession(user_id=u.id, session_type="upskill", target_role="X", topic="Only opened",
+                                       plan=json.dumps({"goals": ["A", "B"], "covered": []}))
+    db.add_all([c, untouched, theirs, taught, opened]); db.commit()
     for x in (c, theirs): db.refresh(x)
     app.dependency_overrides[get_current_user] = lambda: u
     yield db, u, c, theirs, TestClient(app)
@@ -72,3 +76,14 @@ def test_unpicked_study_terms_are_still_refused(setup):
     with patch.object(rr.client.messages, "create", return_value=_reply(OUT)):
         res = client.post("/resumes/rewrite", json={"focus": "IAM Associate; keep my audit background"})
     assert res.status_code == 502                        # RBAC/MFA were not picked, so they are not allowed
+
+
+def test_lessons_count_only_when_something_was_covered_and_long_titles_are_trimmed(setup):
+    db, u, c, theirs, client = setup
+    opts = client.get("/resumes/learning").json()
+    titles = [o["title"] for o in opts]
+    assert "Only opened" not in titles                      # opened, nothing taught: left out
+    lesson = next(o for o in opts if o["title"].startswith("Zero trust"))
+    assert len(lesson["title"]) <= 60 and lesson["detail"] == "Lesson, 1 of 2 goals covered"
+    sent = resume_learning.lines(db, u.id, [lesson["id"]])[0]
+    assert "Define zero trust" in sent and "Name its pillars" not in sent   # only the goal actually covered
