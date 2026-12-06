@@ -189,6 +189,27 @@ export default function CareerCoachPage() {
       .finally(() => setLoaded(true));
   }, []);
 
+  // The open lesson lives in the address (?session=ID, or ?course=ID on a course
+  // page), so a refresh, bookmark or back-button returns to it.
+  const urlReady = useRef(false);
+  useEffect(() => {
+    if (!loaded || urlReady.current) return;
+    const id = Number(new URLSearchParams(window.location.search).get("session"));
+    const s = id > 0 ? sessions.find((x) => x.id === id) : undefined;
+    if (s) open(s);
+    urlReady.current = true;
+  }, [loaded]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!urlReady.current || typeof window === "undefined") return;
+    const q = new URLSearchParams(window.location.search);
+    q.delete("session"); q.delete("course");
+    if (active) q.set("session", String(active.id));
+    else if (course) q.set("course", String(course.id));
+    const qs = q.toString();
+    const url = window.location.pathname + (qs ? `?${qs}` : "") + window.location.hash;
+    if (url !== window.location.pathname + window.location.search + window.location.hash) window.history.replaceState(null, "", url);
+  }, [active?.id, course?.id, loaded]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     // Scroll the conversation itself, not the whole page, so the header and
     // side column stay where they are.
