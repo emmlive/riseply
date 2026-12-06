@@ -153,6 +153,11 @@ export default function CareerCoachPage() {
   const voiceModeRef = useRef(false);
   // Interrupting the coach (lib/interrupt.ts): "Wait" and "Back" buttons always,
   // and, when switched on, the mic listens for "wait" / "go back" while the coach talks.
+  // Pause keeps the place, so Resume carries on from the start of that sentence
+  // instead of the top of the lesson.
+  const [paused, setPaused] = useState<{ id: number; word: number } | null>(null);
+  // Keep the picture in view while the coach explains it.
+  const [pinViz, setPinViz] = useState(true);
   const [interruptOn, setInterruptOn] = useState(false);
   const interruptRef = useRef(false);
   const [armed, setArmed] = useState(false);          // mic open, listening for a command
@@ -240,6 +245,7 @@ export default function CareerCoachPage() {
     try { const v = localStorage.getItem("cc-voice-interview") === "1"; setVoiceMode(v); voiceModeRef.current = v; } catch { /* default off */ }
     try { const t = Number(localStorage.getItem("cc-time-limit")); if ([0, 15, 30, 45, 60, 90].includes(t)) setTimeLimit(t); } catch { /* default none */ }
     try { const v = localStorage.getItem("cc-interrupt") === "1"; setInterruptOn(v); interruptRef.current = v; } catch { /* default off */ }
+    try { if (localStorage.getItem("cc-pin-viz") === "0") setPinViz(false); } catch { /* default on */ }
     return () => { if (captureTimer.current) clearTimeout(captureTimer.current); voiceModeRef.current = false; userStopped.current = true; dictation.current?.stop(); stopSpeaking(); stopReveal(); };
   }, []);
 
@@ -454,6 +460,7 @@ export default function CareerCoachPage() {
 
   function startSpeaking(m: CareerCoachMessage, thenListen = false, fromWord = 0) {
     stopReveal();
+    setPaused(null);
     setSpeakingId(m.id);
     setSpokenAt(fromWord > 0 ? fromWord : -1);
     speakingMsg.current = m;
@@ -604,9 +611,35 @@ export default function CareerCoachPage() {
     if (!on) disarmInterrupt();
   }
 
+  // Pause stops the voice but remembers the sentence it was in; Resume starts again there.
+  function pauseSpeaking() {
+    const m = speakingMsg.current;
+    if (!m || speakingRef.current !== m.id) return;
+    const words = spokenWordList(m.content);
+    const word = sentenceStart(words, Math.max(0, spokenAtRef.current));
+    stopSpeaking();
+    disarmInterrupt();
+    setSpeakingId(null);
+    setPaused({ id: m.id, word });
+  }
+
+  function resumeSpeaking() {
+    const m = speakingMsg.current;
+    if (!m || !paused || paused.id !== m.id) return;
+    startSpeaking(m, false, paused.word);
+  }
+
   function playMessage(m: CareerCoachMessage) {
-    if (speakingId === m.id) { stopSpeaking(); setSpeakingId(null); return; }
+    if (speakingId === m.id) { pauseSpeaking(); return; }
+    if (paused && paused.id === m.id) { resumeSpeaking(); return; }
     startSpeaking(m);
+  }
+
+  function togglePin() {
+    setPinViz((v) => {
+      try { localStorage.setItem("cc-pin-viz", v ? "0" : "1"); } catch { /* ignore */ }
+      return !v;
+    });
   }
 
   function stopReveal() {
@@ -1185,7 +1218,16 @@ export default function CareerCoachPage() {
                                      ...(m.screenshot && typeof m.screenshot_after === "number"
                                        ? [{ after: m.screenshot_after, node: <CoachScreenshot shot={m.screenshot} /> }] : []),
                                      ...(m.visual && typeof m.visual_after === "number"
-                                       ? [{ after: m.visual_after, node: <VisualDiagram visual={m.visual} focus={speakingId === m.id && spokenAt >= 0 ? focusIndex(m.visual, spokenWordList(m.content), spokenAt) : -1} /> }] : []),
+                                       ? [{ after: m.visual_after, pin: pinViz && m.id === lastCoachId, node: (
+                                         <>
+                                           {m.id === lastCoachId && (
+                                             <button type="button" className="cc-pin-btn" aria-pressed={pinViz} onClick={togglePin}
+                                                     title="Keep the picture on screen while you read the explanation">
+                                               {pinViz ? "📌 Pinned" : "📌 Pin it"}
+                                             </button>
+                                           )}
+                                           <VisualDiagram visual={m.visual} focus={speakingId === m.id && spokenAt >= 0 ? focusIndex(m.visual, spokenWordList(m.content), spokenAt) : -1} />
+                                         </>) }] : []),
                                    ]} />
                       ) : m.content}
                       {m.role === "user" && m.delivery && (
@@ -1232,15 +1274,18 @@ export default function CareerCoachPage() {
                       )}
                       {m.role === "assistant" && reveal?.id !== m.id && (canSpeak || m.id > 0) && (
                         <div className="cc-reply-actions">
-                          {canSpeak && (
+                          {canSpeak && (<>
                             <button
                               className="btn btn-ghost btn-sm"
                               onClick={() => playMessage(m)}
-                              aria-label={speakingId === m.id ? "Stop reading aloud" : "Read this aloud"}
+                              aria-label={speakingId === m.id ? "Pause reading aloud" : paused?.id === m.id ? "Resume reading aloud" : "Read this aloud"}
                             >
-                              {speakingId === m.id ? "■ Stop" : "▶ Listen"}
+                              {speakingId === m.id ? "⏸ Pause" : paused?.id === m.id ? "▶ Resume" : "▶ Listen"}
                             </button>
-                          )}
+                            {paused?.id === m.id && (
+                              <button className="btn btn-ghost btn-sm" onClick={() => startSpeaking(m)}>↺ From the top</button>
+                            )}
+                          </>)}
                           {m.id > 0 && (
                             <button className="btn btn-ghost btn-sm"
                                     onClick={() => saveReply(m)} aria-label="Save this reply to a study folder">
@@ -1323,20 +1368,24 @@ export default function CareerCoachPage() {
                 </div>
               ) : (
                 <div className="cc-composer">
-                  {!IN_CHARACTER.includes(active.session_type) && (speakingId !== null || capturing) && (
+                  {!IN_CHARACTER.includes(active.session_type) && (speakingId !== null || capturing || paused !== null) && (
                     <div className="cc-interrupt" role="group" aria-label="Interrupt the coach">
                       <span className="cc-interrupt-state" role="status">
                         {capturing
                           ? <><span className="cc-rec" aria-hidden>●</span> Go ahead. I&apos;ll send it when you pause.</>
                           : armed ? <><span className="cc-rec" aria-hidden>●</span> Listening. Say &ldquo;wait&rdquo; or &ldquo;go back&rdquo;.</>
+                          : paused && speakingId === null ? "Paused. Resume whenever you're ready."
                           : "Coach is speaking."}
                       </span>
                       {capturing ? (
                         <button className="btn btn-ghost btn-sm" onClick={cancelCapture}>Cancel</button>
                       ) : (
                         <>
-                          <button className="btn btn-ghost btn-sm" onClick={replayFromSentence}>↺ Back a sentence</button>
-                          <button className="btn btn-primary btn-sm" onClick={waitNow}>✋ Wait, I have a question</button>
+                          {paused && speakingId === null
+                            ? <button className="btn btn-primary btn-sm" onClick={resumeSpeaking}>▶ Resume</button>
+                            : <button className="btn btn-ghost btn-sm" onClick={pauseSpeaking}>⏸ Pause</button>}
+                          {speakingId !== null && <button className="btn btn-ghost btn-sm" onClick={replayFromSentence}>↺ Back a sentence</button>}
+                          {speakingId !== null && <button className="btn btn-primary btn-sm" onClick={waitNow}>✋ Wait, I have a question</button>}
                         </>
                       )}
                     </div>
@@ -1595,7 +1644,7 @@ function CoachText({ text, notes, onSaveCue, spokenAt = null, reveal, inline }: 
   text: string; notes: string; onSaveCue: (style: CueStyle, text: string) => void;
   spokenAt?: number | null; reveal?: number;
   // A picture that goes right after line `after` of the text (e.g. "Here's what the diagram looks like").
-  inline?: { after: number; node: React.ReactNode }[];
+  inline?: { after: number; node: React.ReactNode; pin?: boolean }[];
 }) {
   const layout = useMemo(() => layoutCoachText(text), [text]);
   const speaking = spokenAt !== null;
@@ -1669,7 +1718,7 @@ function CoachText({ text, notes, onSaveCue, spokenAt = null, reveal, inline }: 
         : intro.kind === "text" ? Math.max(-1, ...intro.parts.flatMap((p) => p.toks.map((t) => t.w))) : -1;
       const ready = !typing || reveal! > lastWord;
       const at = Math.min(it.after + 1, body.length);
-      body.splice(at, 0, ready ? <div key={`inline-${it.after}-${k}`} className="cc-inline-visual">{it.node}</div> : null);
+      body.splice(at, 0, ready ? <div key={`inline-${it.after}-${k}`} className={`cc-inline-visual${it.pin ? " is-pinned" : ""}`}>{it.node}</div> : null);
     });
   }
   if (!typing) return <>{body}</>;
