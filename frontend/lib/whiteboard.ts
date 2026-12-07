@@ -115,12 +115,15 @@ export function focusAt(v: CareerCoachVisual, spoken: string[], at: number): { p
   // the words only its details use. One stray word is not enough.
   const hit = (i: number, upTo: number) =>
     Math.max(strongHit(words, ownR[i], upTo, ownR[i].length > 1 ? 2 : 1, 6, true), strongHit(words, detR[i], upTo, 2, 10));
-  const ever = labels.map((_, i) => hit(i, words.length - 1));
+  // A map's centre is the topic of the whole lesson ("IAM Governance"): its words are said all the
+  // time, so it is never chosen from words (that is what made the pointer fly back to the header).
+  const skip = v.kind === "map" ? 0 : -1;
+  const ever = labels.map((_, i) => (i === skip ? -1 : hit(i, words.length - 1)));
   if (ever.every((h) => h < 0)) {
     return { part: Math.min(labels.length - 1, Math.floor((at / Math.max(1, spoken.length)) * labels.length)), item: -1 };
   }
   let part = -1, best = -1;
-  labels.forEach((_, i) => { const h = hit(i, at); if (h >= 0 && h >= best) { best = h; part = i; } });
+  labels.forEach((_, i) => { const h = i === skip ? -1 : hit(i, at); if (h >= 0 && h >= best) { best = h; part = i; } });
   if (part < 0) return none;
 
   let item = -1;
