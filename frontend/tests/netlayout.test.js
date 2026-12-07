@@ -82,4 +82,13 @@ const gov5 = { kind: "matrix", title: "g", steps: [], columns: [], rows: [], cen
 const lesson = say("Start with policy. Governance begins with written rules. Who is allowed to approve access to a sensitive system? How quickly must a terminated employee's access be removed? How often must access be reviewed? Without documented policy, there's nothing to audit against. You can't measure compliance with a rule that doesn't exist. Access reviews sit at the center of governance in practice. And here's the thing most people miss: running a certification campaign isn't enough. Governance asks whether the reviews were meaningful. A system owner who clicks approve on 200 accounts in four minutes without reading them has technically completed the review. Governance catches that pattern and flags it as a control weakness. At the Federal Reserve, when you ran certification campaigns and tracked exceptions, that was governance work, not just operational work. Segregation of duties is where governance intersects directly with SOX.");
 const order = []; for (let i = 0; i < lesson.length; i++) { const p = focusAt(gov5, lesson, i).part; if (order[order.length - 1] !== p) order.push(p); }
 assert.deepStrictEqual(order, [-1, 0, 1, 3], "policy, then access reviews, then segregation of duties, with no jumping in between: " + order);
+// A concept map's centre names the whole lesson; saying it again must never pull the pointer back to the header.
+const iam = { kind: "map", title: "m", steps: [], columns: [], rows: [], center: "IAM Governance", branches: [
+  { label: "Policy", items: ["Who owns each access decision?", "What requires approval?"] },
+  { label: "Access Reviews", items: ["Certification campaigns", "Exception tracking"] },
+  { label: "Segregation of Duties", items: ["Conflicting role detection", "SoD rule enforcement"] } ] };
+const talk = say("Governance begins with policy. Governance asks whether reviews were meaningful. Governance defines those rules. Segregation of duties is where governance intersects with SOX. The core idea is that no single person should approve. Governance defines conflicting role combinations, and governance either enforces them or needs a compensating control.");
+const seen = new Set(); for (let i = 0; i < talk.length; i++) seen.add(focusAt(iam, talk, i).part);
+assert(!seen.has(0), "never the centre: " + [...seen]);
+assert.strictEqual(focusAt(iam, talk, talk.length - 1).part, 3, "stays on segregation of duties while governance is said again");
 console.log("whiteboard focus ok");
