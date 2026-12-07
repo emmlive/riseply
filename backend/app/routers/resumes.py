@@ -78,7 +78,11 @@ def download_resume_text(
     blocks = resume_customizer.text_to_blocks(payload.text)
     if not blocks:
         raise HTTPException(status_code=422, detail="There's no resume text to download yet.")
-    stem = re.sub(r"[^A-Za-z0-9]+", "_", payload.name).strip("_")[:60] or "resume"
+    def part(v: str, n: int) -> str:
+        return re.sub(r"[^A-Za-z0-9]+", "_", (v or "")).strip("_")[:n]
+    # Jane_Doe_Security_Architect_Resume: the person's name first so a recruiter can find it
+    label = re.sub(r"(?i)[\s_]*resume$", "", payload.name or "").strip()
+    stem = "_".join(x for x in (part(user.full_name, 30), part(label, 40), "Resume") if x)
     try:
         if payload.format == "pdf":
             data, mime = resume_customizer.build_pdf_from_blocks(blocks), "application/pdf"
