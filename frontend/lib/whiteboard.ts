@@ -23,26 +23,81 @@ function parts(v: CareerCoachVisual): string[] {
 
 const norm = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
-function keyWord(label: string): string {
-  const words = label.split(/\s+/).map(norm).filter((w) => w.length >= 4);
-  return words.sort((a, b) => b.length - a.length)[0] ?? "";
+const SKIP = new Set(["with", "from", "that", "this", "your", "into", "about", "over", "have", "what", "when", "they", "them", "their", "each", "and", "the"]);
+
+/** The words of a phrase worth listening for: 4+ letters, shortened a little so "loops" finds "loop". */
+function stems(text: string): string[] {
+  const out = text.split(/\s+/).map(norm).filter((w) => w.length >= 4 && !SKIP.has(w)).map((w) => (w.length > 5 ? w.slice(0, w.length - 1) : w));
+  return Array.from(new Set(out));
+}
+
+/** Lines of detail under each part (bullets, cells, a step's detail), used to recognise the part when its label is not said. */
+function details(v: CareerCoachVisual): string[][] {
+  switch (v.kind) {
+    case "flow": case "cycle": case "layers": return v.steps.map((s) => (s.detail ? [s.detail] : []));
+    case "compare": return v.rows.map((r) => r.cells ?? []);
+    case "map": return [[], ...v.branches.map((b) => b.items ?? [])];
+    case "matrix": return (v.quadrants ?? []).map((q) => q.items ?? []);
+  }
+  return [];
+}
+
+/** The most recent spoken word, at or before `at`, that starts with one of the stems; -1 when none. */
+function lastHit(words: string[], keys: string[], at: number): number {
+  for (let i = Math.min(at, words.length - 1); i >= 0; i--) if (keys.some((k) => words[i].startsWith(k))) return i;
+  return -1;
+}
+
+/**
+ * Which part of the drawing the coach is on, and which line inside it.
+ * A part is recognised by the words of its own label (words that other parts also use are
+ * ignored, so "access" does not point at everything), or failing that by words only its
+ * details use. The part pointed at is the one mentioned most recently, so going back to an
+ * earlier box moves the pointer back. `item` is the bullet or cell of that part mentioned
+ * since the part itself was named, or -1.
+ */
+export function focusAt(v: CareerCoachVisual, spoken: string[], at: number): { part: number; item: number } {
+  const labels = parts(v);
+  const none = { part: -1, item: -1 };
+  if (!labels.length || at < 0 || !spoken.length) return none;
+  const words = spoken.map(norm);
+  const labelKeys = labels.map(stems);
+  const count = new Map<string, number>();
+  labelKeys.forEach((ks) => ks.forEach((k) => count.set(k, (count.get(k) ?? 0) + 1)));
+  const own = labelKeys.map((ks) => { const u = ks.filter((k) => count.get(k) === 1); return u.length ? u : ks; });
+
+  const det = details(v);
+  const detKeys = labels.map((_, i) => stems((det[i] ?? []).join(" ")));
+  const detCount = new Map<string, number>();
+  detKeys.forEach((ks) => ks.forEach((k) => detCount.set(k, (detCount.get(k) ?? 0) + 1)));
+  const detOwn = detKeys.map((ks, i) => ks.filter((k) => detCount.get(k) === 1 && !count.has(k) && !own[i].includes(k)));
+
+  const hit = (i: number, upTo: number) => Math.max(lastHit(words, own[i], upTo), lastHit(words, detOwn[i], upTo));
+  const ever = labels.map((_, i) => hit(i, words.length - 1));
+  if (ever.every((h) => h < 0)) {
+    return { part: Math.min(labels.length - 1, Math.floor((at / Math.max(1, spoken.length)) * labels.length)), item: -1 };
+  }
+  let part = -1, best = -1;
+  labels.forEach((_, i) => { const h = hit(i, at); if (h >= 0 && h >= best) { best = h; part = i; } });
+  if (part < 0) return none;
+
+  let item = -1;
+  const lines = det[part] ?? [];
+  if (lines.length > 1) {
+    const ks = lines.map(stems);
+    const c = new Map<string, number>();
+    ks.forEach((k) => k.forEach((w) => c.set(w, (c.get(w) ?? 0) + 1)));
+    let bestItem = -1;
+    ks.forEach((k, j) => {
+      const u = k.filter((w) => c.get(w) === 1);
+      const h = lastHit(words, u.length ? u : k, at);
+      if (h >= best && h >= bestItem) { bestItem = h; item = j; }
+    });
+  }
+  return { part, item };
 }
 
 /** Index of the part to point at, or -1 for none yet. `spoken` = words as read aloud, `at` = word number reached. */
 export function focusIndex(v: CareerCoachVisual, spoken: string[], at: number): number {
-  const labels = parts(v);
-  if (!labels.length || at < 0 || !spoken.length) return -1;
-  const words = spoken.map(norm);
-  const firsts = labels.map((l) => {
-    const k = keyWord(l);
-    if (!k) return -1;
-    const stem = k.length > 5 ? k.slice(0, k.length - 1) : k;   // "loops" matches "loop"
-    return words.findIndex((w) => w.startsWith(stem));
-  });
-  if (firsts.every((f) => f < 0)) {
-    return Math.min(labels.length - 1, Math.floor((at / Math.max(1, spoken.length)) * labels.length));
-  }
-  let best = -1;
-  firsts.forEach((f, i) => { if (f >= 0 && f <= at && (best < 0 || f >= firsts[best])) best = i; });
-  return best;
+  return focusAt(v, spoken, at).part;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CareerCoachVisual } from "@/lib/api";
 import { NetworkPicture, SequencePicture } from "@/components/NetworkDiagram";
 
@@ -30,8 +30,19 @@ function formatNumber(n: number): string {
 }
 
 // `focus` is the part the coach is talking about right now (see lib/whiteboard.ts).
-export default function VisualDiagram({ visual, focus = -1 }: { visual: CareerCoachVisual; focus?: number }) {
+export default function VisualDiagram({ visual, focus = -1, focusItem = -1 }: { visual: CareerCoachVisual; focus?: number; focusItem?: number }) {
   const on = (i: number) => (focus === i ? " wb-focus" : "");
+  const inItem = (i: number, j: number) => (focus === i && focusItem === j ? "wb-item-focus" : undefined);
+  const board = useRef<HTMLDivElement>(null);
+  // In the pinned picture, keep the box being talked about inside the visible part.
+  useEffect(() => {
+    const el = board.current?.querySelector<HTMLElement>(".wb-focus");
+    const box = el?.closest<HTMLElement>(".cc-pin-body");
+    if (!el || !box) return;
+    const e = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (e.top >= b.top + 4 && e.bottom <= b.bottom - 4) return;
+    box.scrollTo({ top: box.scrollTop + (e.top - b.top) - Math.max(8, (b.height - e.height) / 2), behavior: "smooth" });
+  }, [focus]);
   const title = visual.title || "Diagram";
   const [run, setRun] = useState(0);   // bumping this redraws the board from the start
   return (
@@ -40,7 +51,7 @@ export default function VisualDiagram({ visual, focus = -1 }: { visual: CareerCo
         <figcaption className="wb-title">{visual.title || "On the board"}</figcaption>
         <button type="button" className="wb-replay" onClick={() => setRun((n) => n + 1)} aria-label="Draw it again">↻ Draw again</button>
       </div>
-      <div key={run} className="wb-board">
+      <div key={run} ref={board} className="wb-board">
 
       {(visual.kind === "flow" || visual.kind === "cycle") && (
         <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", alignItems: "stretch" }}>
@@ -104,7 +115,7 @@ export default function VisualDiagram({ visual, focus = -1 }: { visual: CareerCo
                 <div style={{ fontWeight: 600 }}><Icon icon={q.icon} />{q.label}</div>
                 {q.items.length > 0 && (
                   <ul style={{ margin: "4px 0 0", padding: 0, listStyle: "none" }}>
-                    {q.items.map((it, j) => <li key={j} style={{ marginTop: 2 }}><span aria-hidden>• </span>{it}</li>)}
+                    {q.items.map((it, j) => <li key={j} className={inItem(i, j)} style={{ marginTop: 2 }}><span aria-hidden>• </span>{it}</li>)}
                   </ul>
                 )}
               </div>
@@ -148,7 +159,7 @@ export default function VisualDiagram({ visual, focus = -1 }: { visual: CareerCo
               {visual.rows.map((r, i) => (
                 <tr key={i} className={`wb-fade${on(i)}`} style={step(i)}>
                   <th scope="row" style={{ ...box, textAlign: "left" }}>{r.label}</th>
-                  {visual.columns.map((_, j) => <td key={j} style={box}>{r.cells[j] ?? ""}</td>)}
+                  {visual.columns.map((_, j) => <td key={j} className={inItem(i, j)} style={box}>{r.cells[j] ?? ""}</td>)}
                 </tr>
               ))}
             </tbody>
@@ -169,7 +180,7 @@ export default function VisualDiagram({ visual, focus = -1 }: { visual: CareerCo
               <div key={i} className={`wb-draw${on(i + 1)}`} style={{ ...step(i + 1), ...box }}>
                 <div style={{ fontWeight: 600 }}><Icon icon={b.icon} />{b.label}</div>
                 <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
-                  {b.items.map((it, j) => <li key={j}>{it}</li>)}
+                  {b.items.map((it, j) => <li key={j} className={inItem(i + 1, j)}>{it}</li>)}
                 </ul>
               </div>
             ))}
