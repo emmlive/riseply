@@ -117,3 +117,11 @@ def test_parse_is_tolerant():
     assert parse(f"Here you go:\n**LABEL:** IAM resume\n{body}")[0] == "IAM resume"
     assert parse(f"```\nLABEL: X\n---\n{body}\n```")[1].startswith("Jane Doe")
     assert parse(body)[0] == "Rewritten resume"
+
+
+def test_hyphenated_and_user_typed_terms_are_not_invented():
+    src = "Jane Doe\nIAM governance, SOX audits, PCI-DSS reviews"
+    assert rr.unsupported(src, None, "IAM-focused summary. PCI-DSS. IAM/SOX work.") == []
+    assert rr.unsupported(src, None, "Target: ZZZ-focused") == ["ZZZ"]
+    assert rr.unsupported("Jane Doe, auditor", None, "IAM Analyst resume", focus="IAM Analyst. Keep it on governance") == []
+    assert rr.unsupported("Jane Doe, auditor", None, "IAM Analyst resume") == ["IAM"]

@@ -93,9 +93,11 @@ _STUDY_WORDS = ("Training Self-Study Self-Directed Study Professional Developmen
                 "Currently Studying In Progress Completed")
 
 
-def unsupported(source: str, facts: list[dict] | None, out: str, learned: list[str] | None = None) -> list[str]:
+def unsupported(source: str, facts: list[dict] | None, out: str, learned: list[str] | None = None,
+                focus: str = "") -> list[str]:
     """Numbers and acronyms in the rewrite that neither the resume, the confirmed facts nor the study the person picked contain."""
-    allowed = (source + "\n" + _facts_text(facts) + "\n" + "\n".join(learned or []) + ("\n" + _STUDY_WORDS if learned else ""))
+    # The person's own direction counts too: a title they typed ("IAM Analyst") is theirs, not an invention.
+    allowed = (source + "\n" + focus + "\n" + _facts_text(facts) + "\n" + "\n".join(learned or []) + ("\n" + _STUDY_WORDS if learned else ""))
     low = allowed.lower()
     bad: list[str] = []
     for tok in _NUM.findall(out):
@@ -103,7 +105,9 @@ def unsupported(source: str, facts: list[dict] | None, out: str, learned: list[s
         if sum(c.isdigit() for c in t) >= 2 and t not in allowed and t not in bad:
             bad.append(t)
     for tok in _ACRO.findall(out):
-        if tok.lower() not in low and tok not in bad:
+        tok = tok.strip("-&/+")  # "IAM-focused" is the word IAM, not an acronym spelled "IAM-"
+        parts = [x for x in re.split(r"[-&/+]", tok) if len(x) >= 2]
+        if tok and tok.lower() not in low and not (parts and all(x.lower() in low for x in parts)) and tok not in bad:
             bad.append(tok)
     return bad[:12]
 
@@ -133,7 +137,7 @@ def rewrite(base_text: str, focus: str, facts: list[dict] | None = None,
             why, note = "long", "Your last reply was too long. Keep it to about the original length: shorten wording and cut the weakest bullets."
             print(f"[resume-rewrite] too long ({len(text)} > {int(cap)})")
             continue
-        remove = unsupported(base_text, facts, text, learned)
+        remove = unsupported(base_text, facts, text, learned, focus)
         if not remove:
             return label, text
         why = "terms"
