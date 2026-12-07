@@ -159,6 +159,8 @@ export default function CareerCoachPage() {
   const [paused, setPaused] = useState<{ id: number; word: number } | null>(null);
   // Keep the picture in view while the coach explains it.
   const [pinViz, setPinViz] = useState(true);
+  // Wide enough to show the picture beside the text.
+  const [winWide, setWinWide] = useState(false);
   // Guided diagram (pinned beside the text, following the coach box by box) is a Pro feature.
   const [isPro, setIsPro] = useState(false);
   useEffect(() => {
@@ -242,7 +244,9 @@ export default function CareerCoachPage() {
     if (!el || typeof ResizeObserver === "undefined") return;
     const measure = () => {
       el.style.setProperty("--ccwh", `${el.clientHeight}px`);
-      el.classList.toggle("cc-wide", el.clientWidth >= 760);
+      const wide = el.clientWidth >= 760;
+      el.classList.toggle("cc-wide", wide);
+      setWinWide(wide);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -1286,7 +1290,7 @@ export default function CareerCoachPage() {
                                      ...(m.screenshot && typeof m.screenshot_after === "number"
                                        ? [{ after: m.screenshot_after, node: <CoachScreenshot shot={m.screenshot} /> }] : []),
                                      ...(m.visual && typeof m.visual_after === "number"
-                                       ? [{ after: m.visual_after, pin: isPro && pinViz && m.id === lastCoachId && (speakingId === m.id || reveal?.id === m.id || paused?.id === m.id), node: (
+                                       ? [{ after: m.visual_after, pin: isPro && pinViz && m.id === lastCoachId && (winWide || speakingId === m.id || reveal?.id === m.id || paused?.id === m.id), node: (
                                          <>
                                            {m.id === lastCoachId && isPro && (
                                              <button type="button" className="cc-pin-btn" aria-pressed={pinViz} onClick={togglePin}
@@ -1303,7 +1307,7 @@ export default function CareerCoachPage() {
                                            <div className="cc-pin-body">
                                              <VisualDiagram visual={m.visual} {...diagramFocus(m)} />
                                            </div>
-                                           {isPro && pinViz && m.id === lastCoachId && (speakingId === m.id || reveal?.id === m.id || paused?.id === m.id) && (
+                                           {isPro && pinViz && m.id === lastCoachId && (winWide || speakingId === m.id || reveal?.id === m.id || paused?.id === m.id) && (
                                              <div className="cc-pin-bar">
                                                {canSpeak && (
                                                  <button className="btn btn-primary btn-sm" onClick={() => playMessage(m)}>
