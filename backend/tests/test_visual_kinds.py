@@ -194,3 +194,28 @@ def test_block_first_falls_back_to_the_intro_sentence_then_the_end():
     assert v and after is None
     assert visuals.extract_placed("No picture here.") == ("No picture here.", None, None)
     assert visuals.extract_placed("Words " + "[[visual]]{bad json}[[/visual]] more")[1:] == (None, None)
+
+
+def test_follow_along_tags_survive_voice_cleaning_and_stay_out_of_exports():
+    from app.services import career_coach as cc, lesson_export as le
+    t = "[[at:1]] Start with **policy**. [[at:1.2]] Approval -> who says yes. [[at:2]] Next."
+    out = cc.plain_for_voice(t)
+    assert "[[at:1]]" in out and "[[at:1.2]]" in out and "[[at:2]]" in out   # kept for the screen to follow
+    assert "->" not in out                                                      # the words around them are still cleaned
+    assert "[[at" not in "\n".join(le._lines_of(t))                            # never printed in a download
+    from app.services import visuals
+    assert "[[at:N]]" in visuals._FORMAT
+
+
+def test_me_reports_is_pro_from_the_one_rule():
+    import uuid
+    from datetime import datetime, timedelta
+    from app import models
+    from app.routers.me import _to_out
+    mk = lambda **k: models.User(id=1, email=f"pro-{uuid.uuid4().hex[:8]}@example.com", hashed_password="x", **k)
+    got = {
+        "free": _to_out(mk()).is_pro,
+        "paid": _to_out(mk(subscription_tier="pro", subscription_status="active")).is_pro,
+        "comp": _to_out(mk(pro_until=datetime.utcnow() + timedelta(days=3))).is_pro,
+    }
+    assert got == {"free": False, "paid": True, "comp": True}

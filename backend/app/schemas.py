@@ -83,6 +83,8 @@ class UserOut(BaseModel):
     used_welcome_search: bool = False
     # Complimentary Pro access from a free-days discount code, if any.
     pro_until: datetime | None = None
+    # What usage.is_pro() says (active subscription, free-days code or an admin), for Pro-only features.
+    is_pro: bool = False
 
     class Config:
         from_attributes = True

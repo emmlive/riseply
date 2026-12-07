@@ -8,7 +8,7 @@ from app.config import settings
 from app.database import get_db
 from app import models, schemas
 from app.security import get_current_user
-from app.services import resume_parser
+from app.services import resume_parser, usage
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -71,6 +71,7 @@ def _to_out(user: models.User, db: Session | None = None) -> schemas.UserOut:
         bookmarklet_token=(_ensure_bookmarklet_token(user, db) if db is not None else (user.bookmarklet_token or "")),
         used_welcome_search=bool(user.used_welcome_search),
         pro_until=user.pro_until,
+        is_pro=usage.is_pro(user),
     )
 
 

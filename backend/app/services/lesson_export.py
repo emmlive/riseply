@@ -11,6 +11,7 @@ from datetime import datetime
 
 from app.services import doc_export
 
+_AT = re.compile(r"[ \t]*\[\[at:\d{1,2}(?:\.\d{1,2})?\]\]")   # follow-along tags for the picture; not part of the words
 _CUE = re.compile(r"^[ \t]*\[\[cue:([a-z]+)\]\][ \t]*(.*)$", re.IGNORECASE)
 _CUE_LABELS = {"remember": "Remember", "write": "Write this down", "watch": "Watch out", "try": "Try this"}
 _SWAPS = {
@@ -35,7 +36,7 @@ def printable(text: str) -> str:
 
 def _lines_of(text: str) -> list[str]:
     out = []
-    for line in (text or "").split("\n"):
+    for line in _AT.sub("", text or "").split("\n"):
         m = _CUE.match(line)
         if m:
             label = _CUE_LABELS.get(m.group(1).lower(), "Note")

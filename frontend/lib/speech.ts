@@ -67,7 +67,7 @@ export function startDictation(
 // A speech voice reads every symbol out loud ("asterisk asterisk", "arrow").
 // Turn the coach's on-screen text into something that sounds natural.
 export function cleanForSpeech(text: string): string {
-  let t = cuesToSpeech(text || "");
+  let t = cuesToSpeech((text || "").replace(/[ \t]*\[\[at:\d{1,2}(?:\.\d{1,2})?\]\]/gi, ""));   // follow-along tags are not spoken
   t = t.replace(/```[\s\S]*?```/g, " ").replace(/`/g, "");
   t = t.replace(/https?:\/\/\S+/g, "the link");
   t = t.replace(/^[ \t]*(?:-{3,}|\*{3,}|_{3,}|={3,})[ \t]*$/gm, "");          // horizontal rules

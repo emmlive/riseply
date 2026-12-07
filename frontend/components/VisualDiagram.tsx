@@ -34,15 +34,16 @@ export default function VisualDiagram({ visual, focus = -1, focusItem = -1 }: { 
   const on = (i: number) => (focus === i ? " wb-focus" : "");
   const inItem = (i: number, j: number) => (focus === i && focusItem === j ? "wb-item-focus" : undefined);
   const board = useRef<HTMLDivElement>(null);
-  // In the pinned picture, keep the box being talked about inside the visible part.
+  // In the pinned picture, move along with the coach: bring the line (or box) being talked about
+  // up toward the top of the visible part whenever it is not already in the upper two thirds.
   useEffect(() => {
-    const el = board.current?.querySelector<HTMLElement>(".wb-focus");
+    const el = board.current?.querySelector<HTMLElement>(".wb-item-focus") ?? board.current?.querySelector<HTMLElement>(".wb-focus");
     const box = el?.closest<HTMLElement>(".cc-pin-body");
     if (!el || !box) return;
     const e = el.getBoundingClientRect(), b = box.getBoundingClientRect();
-    if (e.top >= b.top + 4 && e.bottom <= b.bottom - 4) return;
-    box.scrollTo({ top: box.scrollTop + (e.top - b.top) - Math.max(8, (b.height - e.height) / 2), behavior: "smooth" });
-  }, [focus]);
+    if (e.top >= b.top + 6 && e.bottom <= b.top + b.height * 0.7) return;
+    box.scrollTo({ top: box.scrollTop + (e.top - b.top) - b.height * 0.12, behavior: "smooth" });
+  }, [focus, focusItem]);
   const title = visual.title || "Diagram";
   const [run, setRun] = useState(0);   // bumping this redraws the board from the start
   return (

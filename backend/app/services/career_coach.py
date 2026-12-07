@@ -231,7 +231,7 @@ def cues_as_text(text: str) -> str:
     return "\n".join(_CUE_LINE.sub(spell, line) for line in (text or "").split("\n"))
 
 
-_KEEP = re.compile(r"(\[\[visual\]\].*?\[\[/visual\]\]|\[\[lib:\d+\]\]|\[\[shot:\d+\]\]|\[\[cue:[a-z]+\]\])", re.DOTALL | re.IGNORECASE)
+_KEEP = re.compile(r"(\[\[visual\]\].*?\[\[/visual\]\]|\[\[lib:\d+\]\]|\[\[shot:\d+\]\]|\[\[at:\d{1,2}(?:\.\d{1,2})?\]\]|\[\[cue:[a-z]+\]\])", re.DOTALL | re.IGNORECASE)
 _EMOJI = re.compile(
     "[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F000-\U0001F2FF\U0000FE0F\U0000200D\U00002B00-\U00002BFF]"
 )

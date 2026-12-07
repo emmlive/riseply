@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { api, downloadFile, CoachCourse, CoachCourseListItem, CoachReplyRating, CareerCoachMessage, CareerCoachSession, CareerCoachSessionType, CareerCoachVisualKind, formatWhen, LearningStyle, LibraryItem, QuizOptions } from "@/lib/api";
+import { api, downloadFile, User, CoachCourse, CoachCourseListItem, CoachReplyRating, CareerCoachMessage, CareerCoachSession, CareerCoachSessionType, CareerCoachVisualKind, formatWhen, LearningStyle, LibraryItem, QuizOptions } from "@/lib/api";
 import ResourceCard from "@/components/ResourceCard";
 import VisualDiagram from "@/components/VisualDiagram";
 import CoachScreenshot from "@/components/CoachScreenshot";
-import { focusAt } from "@/lib/whiteboard";
+import { cueFocus, focusAt } from "@/lib/whiteboard";
+import { stripCues } from "@/lib/diagramcues";
 import { CONFIRM_MS, heardTail, needsConfirm, parseInterruption, restAfterWait, sentenceStart } from "@/lib/interrupt";
 import CoachVideos from "@/components/CoachVideos";
 import DefineLookup from "@/components/DefineLookup";
@@ -158,6 +159,11 @@ export default function CareerCoachPage() {
   const [paused, setPaused] = useState<{ id: number; word: number } | null>(null);
   // Keep the picture in view while the coach explains it.
   const [pinViz, setPinViz] = useState(true);
+  // Guided diagram (pinned beside the text, following the coach box by box) is a Pro feature.
+  const [isPro, setIsPro] = useState(false);
+  useEffect(() => {
+    api<User>("/me").then((u) => setIsPro(!!u.is_pro)).catch(() => setIsPro(false));
+  }, []);
   const [interruptOn, setInterruptOn] = useState(false);
   const interruptRef = useRef(false);
   const [armed, setArmed] = useState(false);          // mic open, listening for a command
@@ -229,6 +235,20 @@ export default function CareerCoachPage() {
   }, [reveal?.count]);
 
   useEffect(() => { if (speakingId === null) setSpokenAt(-1); }, [speakingId]);
+
+  // The pinned picture is sized against the chat window, and sits beside the text when there is room.
+  useEffect(() => {
+    const el = winRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      el.style.setProperty("--ccwh", `${el.clientHeight}px`);
+      el.classList.toggle("cc-wide", el.clientWidth >= 760);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [active?.id]);
 
   // The lesson mind map adds what each new coach reply taught.
   const [mapReplyId, setMapReplyId] = useState<number | null>(null);
@@ -436,7 +456,7 @@ export default function CareerCoachPage() {
   }
 
   function noteText(text: string) {
-    return cuesToNoteText(text).replace(/\*\*/g, "").replace(/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+    return cuesToNoteText(stripCues(text)).replace(/\*\*/g, "").replace(/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
   }
 
   // Course lessons are filed under their module, so notes sort themselves.
@@ -633,11 +653,26 @@ export default function CareerCoachPage() {
   }
 
   // Pause stops the voice but remembers the sentence it was in; Resume starts again there.
-  // The box (and the line in it) the coach is on while a message is read aloud.
+  // The box (and the line in it) the coach is on while a message is read aloud. Pro follows the
+  // coach's own [[at:N]] tags to the exact box and line; everyone else gets the best guess from the
+  // words said so far.
+  const focusCache = useRef<{ key: string; layout: ReturnType<typeof layoutCoachText>; table: number[] } | null>(null);
   function diagramFocus(m: CareerCoachMessage): { focus: number; focusItem: number } {
     if (!m.visual || speakingId !== m.id || spokenAt < 0) return { focus: -1, focusItem: -1 };
-    const f = focusAt(m.visual, spokenWordList(m.content), spokenAt);
-    return { focus: f.part, focusItem: f.item };
+    const spoken = spokenWordList(m.content);
+    if (isPro) {
+      const key = `${m.id}:${m.content.length}`;
+      if (focusCache.current?.key !== key) {
+        const layout = layoutCoachText(m.content);
+        focusCache.current = { key, layout, table: currentWordTable(alignSpoken(layout.words, spoken)) };
+      }
+      const { layout, table } = focusCache.current!;
+      const cur = table[Math.min(spokenAt, table.length - 1)] ?? -1;
+      const f = cueFocus(m.visual, layout.cues, cur);
+      if (f) return { focus: f.part, focusItem: f.item };
+    }
+    const f = focusAt(m.visual, spoken, spokenAt);
+    return { focus: f.part, focusItem: isPro ? f.item : -1 };
   }
 
   function pauseSpeaking() {
@@ -1251,18 +1286,24 @@ export default function CareerCoachPage() {
                                      ...(m.screenshot && typeof m.screenshot_after === "number"
                                        ? [{ after: m.screenshot_after, node: <CoachScreenshot shot={m.screenshot} /> }] : []),
                                      ...(m.visual && typeof m.visual_after === "number"
-                                       ? [{ after: m.visual_after, pin: pinViz && m.id === lastCoachId && (speakingId === m.id || reveal?.id === m.id || paused?.id === m.id), node: (
+                                       ? [{ after: m.visual_after, pin: isPro && pinViz && m.id === lastCoachId && (speakingId === m.id || reveal?.id === m.id || paused?.id === m.id), node: (
                                          <>
-                                           {m.id === lastCoachId && (
+                                           {m.id === lastCoachId && isPro && (
                                              <button type="button" className="cc-pin-btn" aria-pressed={pinViz} onClick={togglePin}
-                                                     title="While the coach explains the picture, keep it on screen with the play controls under it">
-                                               {pinViz ? "📌 Auto-pin on" : "📌 Auto-pin off"}
+                                                     title="Guided diagram: the picture stays beside the explanation and follows the coach box by box">
+                                               {pinViz ? "📌 Guided on" : "📌 Guided off"}
                                              </button>
+                                           )}
+                                           {m.id === lastCoachId && !isPro && (
+                                             <a className="cc-pin-btn cc-pin-pro" href="/dashboard/billing"
+                                                title="Pro: the picture stays beside the explanation and lights up each box and line as the coach reaches it">
+                                               📌 Guided diagram · Pro
+                                             </a>
                                            )}
                                            <div className="cc-pin-body">
                                              <VisualDiagram visual={m.visual} {...diagramFocus(m)} />
                                            </div>
-                                           {pinViz && m.id === lastCoachId && (speakingId === m.id || reveal?.id === m.id || paused?.id === m.id) && (
+                                           {isPro && pinViz && m.id === lastCoachId && (speakingId === m.id || reveal?.id === m.id || paused?.id === m.id) && (
                                              <div className="cc-pin-bar">
                                                {canSpeak && (
                                                  <button className="btn btn-primary btn-sm" onClick={() => playMessage(m)}>
@@ -1678,9 +1719,11 @@ function followWord(el: HTMLElement) {
   const w = el.getBoundingClientRect();
   const v = win.getBoundingClientRect();
   // A pinned diagram covers the top of the window; the words being said must stay below it.
-  const pin = win.querySelector<HTMLElement>(".cc-inline-visual.is-pinned");
+  // Beside the text it takes no room from it; stacked above the text it covers the top.
+  const pin = win.querySelector<HTMLElement>(".cc-split-viz");
   const pr = pin?.getBoundingClientRect();
-  const top = pr && pr.top <= w.top ? Math.max(v.top, pr.bottom) : v.top;   // only when the picture is above the word
+  const stacked = !!pr && pr.width > v.width * 0.8;
+  const top = pr && stacked && pr.top <= w.top ? Math.max(v.top, pr.bottom) : v.top;
   if (w.top > top + 24 && w.bottom < v.bottom - 64) return;   // comfortably in view
   win.scrollTo({
     top: win.scrollTop + (w.top - top) - (v.bottom - top) * 0.3,
@@ -1762,10 +1805,12 @@ function CoachText({ text, notes, onSaveCue, spokenAt = null, reveal, inline }: 
     );
   });
 
+  let side: React.ReactNode = null;
   if (inline && inline.length) {
     // Each picture appears once the line that introduces it has been typed in.
     // Later positions are placed first so earlier indexes stay valid.
     [...inline].sort((x, y) => y.after - x.after).forEach((it, k) => {
+      if (it.pin) { side = it.node; return; }   // the guided picture sits beside the text, drawn from the start
       const intro = layout.lines[it.after];
       const lastWord = !intro ? -1 : intro.kind === "cue" ? intro.end - 1
         : intro.kind === "text" ? Math.max(-1, ...intro.parts.flatMap((p) => p.toks.map((t) => t.w))) : -1;
@@ -1774,12 +1819,18 @@ function CoachText({ text, notes, onSaveCue, spokenAt = null, reveal, inline }: 
       body.splice(at, 0, ready ? <div key={`inline-${it.after}-${k}`} className={`cc-inline-visual${it.pin ? " is-pinned" : ""}`}>{it.node}</div> : null);
     });
   }
-  if (!typing) return <>{body}</>;
+  const shown = side ? (
+    <div className="cc-split">
+      <div className="cc-split-text">{body}</div>
+      <aside className="cc-split-viz" aria-label="The picture the coach is explaining">{side}</aside>
+    </div>
+  ) : body;
+  if (!typing) return <>{shown}</>;
   // The typing copy is silent to screen readers; they get the whole reply at once.
   return (
     <>
-      <span className="visually-hidden">{text}</span>
-      <span aria-hidden="true">{body}</span>
+      <span className="visually-hidden">{stripCues(text)}</span>
+      <span aria-hidden="true">{shown}</span>
     </>
   );
 }
