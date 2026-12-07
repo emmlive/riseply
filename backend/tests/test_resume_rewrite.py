@@ -27,7 +27,7 @@ def _reply(text):
 
 def test_parse_and_unsupported():
     assert rr.parse(GOOD)[0] == "Security Architect resume"
-    assert rr.parse("no label here") is None
+    assert rr.parse("") is None
     assert rr.unsupported(SRC, None, GOOD.split("---\n", 1)[1]) == []
     bad = rr.unsupported(SRC, None, BAD.split("---\n", 1)[1])
     assert "CISSP" in bad and "25" in bad   # a new credential and a new number are both caught
@@ -107,3 +107,12 @@ def test_plain_text_structure_a_skills_line_in_capitals_is_not_a_heading():
     assert kinds[1][0] == "headline"
     assert ("heading", "Core Skills") in kinds and ("heading", "Experience") in kinds
     assert ("text", "NIST CSF, SOX, PCI-DSS") in kinds
+
+
+def test_parse_is_tolerant():
+    from app.services.resume_rewrite import parse
+    body = "Jane Doe\n" + "Did real work. " * 20
+    assert parse(f"LABEL: IAM resume\n---\n{body}")[0] == "IAM resume"
+    assert parse(f"Here you go:\n**LABEL:** IAM resume\n{body}")[0] == "IAM resume"
+    assert parse(f"```\nLABEL: X\n---\n{body}\n```")[1].startswith("Jane Doe")
+    assert parse(body)[0] == "Rewritten resume"
