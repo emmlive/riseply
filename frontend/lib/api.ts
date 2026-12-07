@@ -727,6 +727,7 @@ export interface CoachModule {
   hands_on: string;
   checkpoint: string;
   minutes: number;
+  tooling?: boolean;
   done: boolean;
   session_id: number | null;
   session_status: "" | "in_progress" | "completed";

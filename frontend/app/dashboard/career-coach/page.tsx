@@ -1067,6 +1067,7 @@ export default function CareerCoachPage() {
               onStart={startModule}
               onOpen={(sid) => { const row = sessions.find((x) => x.id === sid); if (row) open(row); }}
               onArchive={async () => { try { await api(`/career-coach/courses/${course.id}/archive`, { method: "POST" }); setCourse(null); refreshCourses(); } catch (e: any) { setError(e.message || "Couldn't archive the course."); } }}
+              onAddTools={async () => { try { setCourse(await api<CoachCourse>(`/career-coach/courses/${course.id}/tooling`, { method: "POST" })); refreshCourses(); } catch (e: any) { setError(e.message || "Couldn't add the tools module."); } }}
               onClose={() => { setCourse(null); refreshCourses(); }}
               onDelete={async () => {
                 if (!window.confirm("Delete this course? Lessons you already had stay in your past sessions.")) return;
