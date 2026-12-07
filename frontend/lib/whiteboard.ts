@@ -43,10 +43,46 @@ function details(v: CareerCoachVisual): string[][] {
   return [];
 }
 
-/** The most recent spoken word, at or before `at`, that starts with one of the stems; -1 when none. */
-function lastHit(words: string[], keys: string[], at: number): number {
-  for (let i = Math.min(at, words.length - 1); i >= 0; i--) if (keys.some((k) => words[i].startsWith(k))) return i;
+/**
+ * The most recent spoken word, at or before `upTo`, that completes a mention: `need` different
+ * keys heard within `win` words of each other (one key is enough when `need` is 1). Asking for
+ * two words ("access" + "reviews") is what stops one common word from pulling the pointer around.
+ */
+const FILLER = new Set(["and", "of", "the", "a", "an", "to", "for", "in", "on", "or"]);
+
+function strongHit(words: string[], keys: string[], upTo: number, need: number, win: number, phrase = false): number {
+  if (!keys.length) return -1;
+  const want = Math.min(need, keys.length);
+  for (let i = Math.min(upTo, words.length - 1); i >= 0; i--) {
+    const k = keys.find((x) => words[i].startsWith(x));
+    if (!k) continue;
+    if (want <= 1) return i;
+    const seen = new Set<string>([k]);
+    if (phrase) {
+      // A name said as a name: its words one right after another ("access reviews", "audit and reporting"),
+      // not just near each other ("access ... be reviewed").
+      for (let j = i - 1; j >= 0; j--) {
+        if (FILLER.has(words[j])) continue;
+        const kk = keys.find((x) => words[j].startsWith(x));
+        if (!kk) break;
+        seen.add(kk);
+      }
+    } else {
+      for (let j = Math.max(0, i - win); j < i; j++) {
+        const kk = keys.find((x) => words[j].startsWith(x));
+        if (kk) seen.add(kk);
+      }
+    }
+    if (seen.size >= want) return i;
+  }
   return -1;
+}
+
+/** Drops keys the coach says all the time (they say nothing about where we are), unless nothing else is left. */
+function rare(words: string[], keys: string[]): string[] {
+  const limit = Math.max(5, Math.round(words.length * 0.04));
+  const kept = keys.filter((k) => words.filter((w) => w.startsWith(k)).length <= limit);
+  return kept.length ? kept : keys;
 }
 
 /**
@@ -73,7 +109,12 @@ export function focusAt(v: CareerCoachVisual, spoken: string[], at: number): { p
   detKeys.forEach((ks) => ks.forEach((k) => detCount.set(k, (detCount.get(k) ?? 0) + 1)));
   const detOwn = detKeys.map((ks, i) => ks.filter((k) => detCount.get(k) === 1 && !count.has(k) && !own[i].includes(k)));
 
-  const hit = (i: number, upTo: number) => Math.max(lastHit(words, own[i], upTo), lastHit(words, detOwn[i], upTo));
+  const ownR = own.map((k) => rare(words, k));
+  const detR = detOwn.map((k) => rare(words, k));
+  // A part is recognised by its own name (two of its words when the name has several) or by two of
+  // the words only its details use. One stray word is not enough.
+  const hit = (i: number, upTo: number) =>
+    Math.max(strongHit(words, ownR[i], upTo, ownR[i].length > 1 ? 2 : 1, 6, true), strongHit(words, detR[i], upTo, 2, 10));
   const ever = labels.map((_, i) => hit(i, words.length - 1));
   if (ever.every((h) => h < 0)) {
     return { part: Math.min(labels.length - 1, Math.floor((at / Math.max(1, spoken.length)) * labels.length)), item: -1 };
@@ -91,7 +132,7 @@ export function focusAt(v: CareerCoachVisual, spoken: string[], at: number): { p
     let bestItem = -1;
     ks.forEach((k, j) => {
       const u = k.filter((w) => c.get(w) === 1);
-      const h = lastHit(words, u.length ? u : k, at);
+      const h = strongHit(words, rare(words, u.length ? u : k), at, 2, 8);
       if (h >= best && h >= bestItem) { bestItem = h; item = j; }
     });
   }

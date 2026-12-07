@@ -61,11 +61,25 @@ const sp = say("Start with policy. Who owns each access decision matters. Access
 const at = (w) => sp.findIndex((x) => x.toLowerCase().startsWith(w));
 assert.strictEqual(focusAt(gov, sp, 0).part, -1, "nothing is pointed at before anything is mentioned");
 assert.deepStrictEqual(focusAt(gov, sp, at("policy.")), { part: 0, item: -1 });
-assert.strictEqual(focusAt(gov, sp, at("owns")).item, 0, "the bullet being discussed is lit");
+assert.strictEqual(focusAt(gov, sp, at("owns")).item, -1, "one word of a bullet is not enough");
+assert.strictEqual(focusAt(gov, sp, at("decision")).item, 0, "the bullet being discussed is lit once two of its words are heard");
 assert.strictEqual(focusAt(gov, sp, at("reviews")).part, 1, "'access' alone does not decide; 'reviews' does");
-assert.deepStrictEqual(focusAt(gov, sp, at("rubber")), { part: 1, item: 1 });
+assert.deepStrictEqual(focusAt(gov, sp, at("detection")), { part: 1, item: 1 });
 assert.strictEqual(focusAt(gov, sp, sp.length - 1).part, 0, "going back to an earlier box moves the pointer back");
 // A box whose label is never said is still found by its own detail words.
 const sp2 = say("Reporting to the board matters, and control effectiveness metrics show whether it works");
 assert.strictEqual(focusAt(gov, sp2, sp2.length - 1).part, 2);
+// One common word must not move the pointer: "access" is said all the time while the coach is still on policy.
+const sp3 = say("Start with policy. Governance begins with written rules. Who is allowed to approve access to a sensitive system? How quickly must access be removed? How often must access be reviewed? Without documented policy there is nothing to audit against.");
+for (let i = 3; i < sp3.length; i++) assert.strictEqual(focusAt(gov, sp3, i).part, 0, `still on policy at word ${i} (${sp3[i]})`);
+// A real stretch of the governance lesson: the pointer should move only when the coach moves on.
+const gov5 = { kind: "matrix", title: "g", steps: [], columns: [], rows: [], center: "", branches: [], axes: ["a", "b"], quadrants: [
+  { label: "Policy", items: ["Who owns each access decision?", "What requires approval?", "How long can access sit unreviewed?"] },
+  { label: "Access Reviews", items: ["Certification campaigns", "Exception tracking", "Rubber-stamp detection"] },
+  { label: "Audit & Reporting", items: ["Control effectiveness metrics", "Open findings tracking", "Board-level reporting"] },
+  { label: "Segregation of Duties", items: ["Conflicting role detection", "SoD rule enforcement", "Compensating controls"] },
+  { label: "Risk & Exceptions", items: ["Documented risk acceptance", "Remediation tracking", "Escalation paths"] } ] };
+const lesson = say("Start with policy. Governance begins with written rules. Who is allowed to approve access to a sensitive system? How quickly must a terminated employee's access be removed? How often must access be reviewed? Without documented policy, there's nothing to audit against. You can't measure compliance with a rule that doesn't exist. Access reviews sit at the center of governance in practice. And here's the thing most people miss: running a certification campaign isn't enough. Governance asks whether the reviews were meaningful. A system owner who clicks approve on 200 accounts in four minutes without reading them has technically completed the review. Governance catches that pattern and flags it as a control weakness. At the Federal Reserve, when you ran certification campaigns and tracked exceptions, that was governance work, not just operational work. Segregation of duties is where governance intersects directly with SOX.");
+const order = []; for (let i = 0; i < lesson.length; i++) { const p = focusAt(gov5, lesson, i).part; if (order[order.length - 1] !== p) order.push(p); }
+assert.deepStrictEqual(order, [-1, 0, 1, 3], "policy, then access reviews, then segregation of duties, with no jumping in between: " + order);
 console.log("whiteboard focus ok");
