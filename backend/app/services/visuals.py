@@ -307,6 +307,17 @@ text in it.
 CHARTS: never present invented numbers as facts. Use real, well-known
 figures only if you are sure, otherwise make the title say "Example
 numbers" so no one mistakes them for data.
+FOLLOW-ALONG TAGS (for flow, cycle, layers, compare, map, matrix and chart; not
+network or sequence): the app highlights the part of the picture you are
+talking about, so say which one. Right before the sentence where you start
+on a part, write [[at:N]], N being that part's position, counting from 1 in
+the order you listed it: steps, bars or rows in order; for a map, 1 is the
+center and the branches follow; for a matrix, the four quadrants in order.
+When you then speak about one item inside that part (a bullet, or a table
+cell by column), write [[at:N.M]] before it, M counting from 1. Tag every
+part you explain, in the order you explain it, and add no spaces or words
+inside the tag. Example: "[[at:1]] Start with policy. [[at:1.2]] Approval
+is who may say yes. [[at:2]] Next, access reviews."
 Limits: flow, cycle and layers up to 8 steps; compare up to 4 columns and 8
 rows; map up to 6 branches of up to 5 items; matrix exactly 4 quadrants of
 up to 4 items; chart up to 8 bars. Keep every label under ~8 words. Valid

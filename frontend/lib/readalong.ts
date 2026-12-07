@@ -1,4 +1,5 @@
 import { CueStyle, parseCueLine } from "@/lib/cues";
+import { AT_SPLIT, AT_TAGS, DiagramCue, parseCueTag } from "@/lib/diagramcues";
 
 // Read-along: lines up the words the voice is saying with the words on the
 // screen, so the one being spoken can be highlighted. The voice reads a
@@ -21,6 +22,7 @@ export interface Layout {
   lines: Line[];
   words: string[];        // normalised on-screen words, in order
   sentence: number[];     // sentence number of each word
+  cues: DiagramCue[];     // where the coach said it moved to another part of its drawing
 }
 
 const RULE = /^\s*(-{3,}|\*{3,}|_{3,})\s*$/;
@@ -32,13 +34,32 @@ export function layoutCoachText(text: string): Layout {
   const lines: Line[] = [];
   const words: string[] = [];
   const sentence: number[] = [];
+  const cues: DiagramCue[] = [];
   let sent = 0;
   const lineList = (text || "").split("\n");
+  const makeParts = (body: string): TextPart[] => body.split(/(\*\*[^*\n]+?\*\*|\*[^*\s][^*\n]*?\*)/g).filter((x) => x !== "").map((raw) => {
+    const bold = /^\*\*[^*]+\*\*$/.test(raw);
+    const italic = !bold && /^\*[^*]+\*$/.test(raw);
+    const part = bold ? raw.slice(2, -2) : italic ? raw.slice(1, -1) : raw;
+    let prev = words.length - 1;
+    const toks: Tok[] = part.split(/(\s+)/).filter((s) => s !== "").map((s) => {
+      const n = /\s/.test(s[0]) ? "" : norm(s);
+      if (!n) return { s, w: -1, p: prev };
+      const w = words.length;
+      words.push(n); sentence.push(sent);
+      if (SENTENCE_END.test(s)) sent++;
+      prev = w;
+      return { s, w, p: prev };
+    });
+    return { bold, italic, toks };
+  });
   lineList.forEach((line, i) => {
     if (RULE.test(line)) { lines.push({ kind: "rule" }); return; }
     const cue = parseCueLine(line);
     if (cue) {
       const start = words.length;
+      for (const t of cue.text.match(AT_TAGS) ?? []) { const c = parseCueTag(t.trim()); if (c) cues.push({ word: start, ...c }); }
+      cue.text = cue.text.replace(AT_TAGS, "");
       for (const raw of cue.text.split(/\s+/)) {
         const n = norm(raw);
         if (!n) continue;
@@ -54,26 +75,23 @@ export function layoutCoachText(text: string): Layout {
     if (quote) body = body.replace(/^\s*>\s?/, "");
     body = body.replace(/^(\s*)[*-]\s+(?=\S)/, "$1\u2022 ");
     // **bold** and *italic* become real formatting instead of showing asterisks.
-    const parts: TextPart[] = body.split(/(\*\*[^*\n]+?\*\*|\*[^*\s][^*\n]*?\*)/g).filter((x) => x !== "").map((raw) => {
-      const bold = /^\*\*[^*]+\*\*$/.test(raw);
-      const italic = !bold && /^\*[^*]+\*$/.test(raw);
-      const part = bold ? raw.slice(2, -2) : italic ? raw.slice(1, -1) : raw;
-      let prev = words.length - 1;
-      const toks: Tok[] = part.split(/(\s+)/).filter((s) => s !== "").map((s) => {
-        const n = /\s/.test(s[0]) ? "" : norm(s);
-        if (!n) return { s, w: -1, p: prev };
-        const w = words.length;
-        words.push(n); sentence.push(sent);
-        if (SENTENCE_END.test(s)) sent++;
-        prev = w;
-        return { s, w, p: prev };
-      });
-      return { bold, italic, toks };
+    // Follow-along tags are not words: each one is noted at the word that follows it and dropped.
+    const pieces = body.split(AT_SPLIT);
+    const parts: TextPart[] = [];
+    pieces.forEach((piece, pi) => {
+      const tag = parseCueTag(piece);
+      if (tag) { cues.push({ word: words.length, ...tag }); return; }
+      let seg = piece;
+      if (pieces[pi + 1] !== undefined) seg = seg.replace(/[ \t]+$/, "");          // the space before a tag
+      if (parts.length === 0 && !seg.trim()) return;
+      if (parts.length === 0) seg = seg.replace(/^[ \t]+(?=\S)/, (m) => (pi > 0 ? "" : m));   // a tag at the start of the line
+      if (!seg) return;
+      parts.push(...makeParts(seg));
     });
     sent++;   // a new line starts a new sentence
     lines.push({ kind: "text", parts, last: i === lineList.length - 1, quote });
   });
-  return { lines, words, sentence };
+  return { lines, words, sentence, cues };
 }
 
 // For every spoken word, the on-screen word it matches (or -1).

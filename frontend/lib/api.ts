@@ -111,6 +111,8 @@ export interface User {
   used_welcome_search: boolean;
   // Complimentary Pro access from a free-days discount code (ISO date).
   pro_until?: string | null;
+  // True for an active subscription, a free-days code or an admin (the server's one rule for Pro).
+  is_pro?: boolean;
 }
 
 export interface SavedResume {

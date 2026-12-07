@@ -1,4 +1,5 @@
 import type { CareerCoachVisual } from "@/lib/api";
+import type { DiagramCue } from "@/lib/diagramcues";
 
 // Which part of the drawing the coach is talking about right now.
 //
@@ -100,4 +101,22 @@ export function focusAt(v: CareerCoachVisual, spoken: string[], at: number): { p
 /** Index of the part to point at, or -1 for none yet. `spoken` = words as read aloud, `at` = word number reached. */
 export function focusIndex(v: CareerCoachVisual, spoken: string[], at: number): number {
   return focusAt(v, spoken, at).part;
+}
+
+/**
+ * Where the coach's own follow-along tags say the explanation is, at on-screen word `cur`.
+ * Returns null when there are no usable tags (the caller falls back to listening for
+ * words), and {-1,-1} when tags exist but the first one has not been reached yet.
+ * A tag that points past the end of the drawing is ignored.
+ */
+export function cueFocus(v: CareerCoachVisual, cues: DiagramCue[], cur: number): { part: number; item: number } | null {
+  const n = parts(v).length;
+  const det = details(v);
+  const ok = cues.filter((c) => c.part < n);
+  if (!ok.length) return null;
+  let hit: DiagramCue | null = null;
+  for (const c of ok) if (c.word <= cur) hit = c;
+  if (!hit) return { part: -1, item: -1 };
+  const lines = (det[hit.part] ?? []).length;
+  return { part: hit.part, item: hit.item >= 0 && hit.item < lines ? hit.item : -1 };
 }
