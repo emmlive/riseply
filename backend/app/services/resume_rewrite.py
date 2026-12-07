@@ -80,9 +80,15 @@ def parse(raw: str) -> tuple[str, str] | None:
     return (label, text) if text else None
 
 
+# The words of the section the rewrite is told to add for picked study. A resume that uses CAPITAL
+# headings gets "TRAINING & SELF-STUDY", which is not an invented credential.
+_STUDY_WORDS = ("Training Self-Study Self-Directed Study Professional Development Coursework Continuing Education "
+                "Currently Studying In Progress Completed")
+
+
 def unsupported(source: str, facts: list[dict] | None, out: str, learned: list[str] | None = None) -> list[str]:
     """Numbers and acronyms in the rewrite that neither the resume, the confirmed facts nor the study the person picked contain."""
-    allowed = (source + "\n" + _facts_text(facts) + "\n" + "\n".join(learned or []))
+    allowed = (source + "\n" + _facts_text(facts) + "\n" + "\n".join(learned or []) + ("\n" + _STUDY_WORDS if learned else ""))
     low = allowed.lower()
     bad: list[str] = []
     for tok in _NUM.findall(out):
@@ -111,4 +117,8 @@ def rewrite(base_text: str, focus: str, facts: list[dict] | None = None,
         remove = unsupported(base_text, facts, text, learned)
         if not remove:
             return label, text
+    if remove:
+        print(f"[resume-rewrite] refused: unsupported terms {remove}")
+        raise ValueError("Couldn't write a version that stays true to your resume: it kept adding "
+                         + ", ".join(remove[:6]) + ", which aren't in your resume or the study you picked.")
     raise ValueError("Couldn't write a version that stays true to your resume.")

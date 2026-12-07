@@ -87,3 +87,19 @@ def test_lessons_count_only_when_something_was_covered_and_long_titles_are_trimm
     assert len(lesson["title"]) <= 60 and lesson["detail"] == "Lesson, 1 of 2 goals covered"
     sent = resume_learning.lines(db, u.id, [lesson["id"]])[0]
     assert "Define zero trust" in sent and "Name its pillars" not in sent   # only the goal actually covered
+
+
+def test_a_capital_study_heading_is_not_flagged_but_only_when_study_was_picked():
+    out = OUT.split("---\n", 1)[1].replace("Training & Self-Study", "TRAINING & SELF-STUDY")
+    picked = ["Course: Anchor Your IAM Story (in progress). What it taught: RBAC and MFA."]
+    assert rr.unsupported(SRC, None, out, picked) == []
+    assert "SELF-STUDY" in rr.unsupported(SRC, None, out, None)      # without picked study the same words are still checked
+    assert "TRAINING" in rr.unsupported(SRC, None, out, None)
+
+
+def test_a_refusal_says_which_terms_it_would_not_use():
+    bad = "LABEL: X\n---\n" + SRC + "\nCertified: CISSP, SSO, SAML\n"
+    with patch.object(rr.client.messages, "create", return_value=_reply(bad)):
+        with pytest.raises(ValueError) as e:
+            rr.rewrite(SRC, "Security Architect; keep my audit background", None)
+    assert "CISSP" in str(e.value) and "SSO" in str(e.value)
