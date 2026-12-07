@@ -648,6 +648,7 @@ textarea.cc-input { resize: vertical; }
 .cc-notebook .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
 .wb-focus { outline: 3px solid #f2b600; outline-offset: 3px; border-radius: 6px; box-shadow: 0 0 0 7px rgba(242, 182, 0, 0.22); transition: box-shadow 0.25s, outline-color 0.25s; }
+.wb-item-focus { background: rgba(242, 182, 0, 0.38); border-radius: 4px; box-shadow: 0 0 0 3px rgba(242, 182, 0, 0.38); transition: background 0.2s; }
 .wb-focus.wb-fade { outline: none; box-shadow: none; }
 .wb-focus.wb-fade th, .wb-focus.wb-fade td { background: rgba(242, 182, 0, 0.35) !important; }
 @media (prefers-reduced-motion: reduce) { .wb-focus { transition: none; } }
@@ -1398,10 +1399,10 @@ textarea.cc-input { resize: vertical; }
 .cc-inline-visual { display: block; white-space: normal; margin: 6px 0; }
 /* While the coach explains a picture it stays at the top of the chat window, so the
    words below can be read against it. It is capped so the explanation keeps room. */
-.cc-inline-visual.is-pinned { position: sticky; top: -12px; z-index: 4; padding: 6px 0 6px; background: var(--surface); display: flex; flex-direction: column; max-height: 52vh; box-shadow: 0 6px 10px -8px rgba(0,0,0,.35); }
+.cc-inline-visual.is-pinned { position: sticky; top: -12px; z-index: 4; padding: 6px 0 6px; background: var(--surface); display: flex; flex-direction: column; max-height: clamp(170px, 36vh, 330px); box-shadow: 0 6px 10px -8px rgba(0,0,0,.35); }
 .cc-pin-body { min-width: 0; }
 .is-pinned .cc-pin-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
-.is-pinned .cc-pin-body svg { max-height: 30vh; width: 100%; }
+.is-pinned .cc-pin-body svg { max-height: 24vh; width: 100%; }
 .cc-pin-bar { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 8px; margin-top: 6px; border-top: 1px solid var(--border); }
 .cc-pin-btn { display: block; margin: 0 0 4px auto; font-size: 0.78rem; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: inherit; cursor: pointer; }
 .cc-pin-btn[aria-pressed="true"] { background: var(--accent-soft); }

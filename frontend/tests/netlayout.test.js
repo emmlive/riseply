@@ -48,3 +48,24 @@ assert.strictEqual(S.messages[0].lines[0], "Hello there", "the leading number is
 assert(S.messages[1].self && S.messages[2].x1 > S.messages[2].x2, "a reply points back toward the first actor");
 assert(S.height > S.messages[2].y);
 console.log("netlayout ok");
+
+// The pointer follows the coach through a drawing: the box named most recently, and the line inside it.
+const { focusAt } = load("whiteboard.ts");
+const gov = { kind: "matrix", title: "g", steps: [], columns: [], rows: [], center: "", branches: [], axes: ["a", "b"], quadrants: [
+  { label: "Policy", items: ["Who owns each access decision?", "What requires approval?"] },
+  { label: "Access Reviews", items: ["Certification campaigns", "Rubber-stamp detection"] },
+  { label: "Audit & Reporting", items: ["Control effectiveness metrics", "Board-level reporting"] },
+] };
+const say = (t) => t.split(" ");
+const sp = say("Start with policy. Who owns each access decision matters. Access reviews come next. Certification campaigns are not enough. Rubber-stamp detection catches approvals. Back to policy for a moment.");
+const at = (w) => sp.findIndex((x) => x.toLowerCase().startsWith(w));
+assert.strictEqual(focusAt(gov, sp, 0).part, -1, "nothing is pointed at before anything is mentioned");
+assert.deepStrictEqual(focusAt(gov, sp, at("policy.")), { part: 0, item: -1 });
+assert.strictEqual(focusAt(gov, sp, at("owns")).item, 0, "the bullet being discussed is lit");
+assert.strictEqual(focusAt(gov, sp, at("reviews")).part, 1, "'access' alone does not decide; 'reviews' does");
+assert.deepStrictEqual(focusAt(gov, sp, at("rubber")), { part: 1, item: 1 });
+assert.strictEqual(focusAt(gov, sp, sp.length - 1).part, 0, "going back to an earlier box moves the pointer back");
+// A box whose label is never said is still found by its own detail words.
+const sp2 = say("Reporting to the board matters, and control effectiveness metrics show whether it works");
+assert.strictEqual(focusAt(gov, sp2, sp2.length - 1).part, 2);
+console.log("whiteboard focus ok");

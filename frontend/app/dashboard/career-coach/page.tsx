@@ -6,7 +6,7 @@ import { api, downloadFile, CoachCourse, CoachCourseListItem, CoachReplyRating, 
 import ResourceCard from "@/components/ResourceCard";
 import VisualDiagram from "@/components/VisualDiagram";
 import CoachScreenshot from "@/components/CoachScreenshot";
-import { focusIndex } from "@/lib/whiteboard";
+import { focusAt } from "@/lib/whiteboard";
 import { CONFIRM_MS, heardTail, needsConfirm, parseInterruption, restAfterWait, sentenceStart } from "@/lib/interrupt";
 import CoachVideos from "@/components/CoachVideos";
 import DefineLookup from "@/components/DefineLookup";
@@ -633,6 +633,13 @@ export default function CareerCoachPage() {
   }
 
   // Pause stops the voice but remembers the sentence it was in; Resume starts again there.
+  // The box (and the line in it) the coach is on while a message is read aloud.
+  function diagramFocus(m: CareerCoachMessage): { focus: number; focusItem: number } {
+    if (!m.visual || speakingId !== m.id || spokenAt < 0) return { focus: -1, focusItem: -1 };
+    const f = focusAt(m.visual, spokenWordList(m.content), spokenAt);
+    return { focus: f.part, focusItem: f.item };
+  }
+
   function pauseSpeaking() {
     const m = speakingMsg.current;
     if (!m || speakingRef.current !== m.id) return;
@@ -1253,7 +1260,7 @@ export default function CareerCoachPage() {
                                              </button>
                                            )}
                                            <div className="cc-pin-body">
-                                             <VisualDiagram visual={m.visual} focus={speakingId === m.id && spokenAt >= 0 ? focusIndex(m.visual, spokenWordList(m.content), spokenAt) : -1} />
+                                             <VisualDiagram visual={m.visual} {...diagramFocus(m)} />
                                            </div>
                                            {pinViz && m.id === lastCoachId && (speakingId === m.id || reveal?.id === m.id || paused?.id === m.id) && (
                                              <div className="cc-pin-bar">
@@ -1281,7 +1288,7 @@ export default function CareerCoachPage() {
                         <CoachScreenshot shot={m.screenshot} />
                       )}
                       {reveal?.id !== m.id && m.visual && !(m.role === "assistant" && typeof m.visual_after === "number") && (
-                        <VisualDiagram visual={m.visual} focus={speakingId === m.id && spokenAt >= 0 ? focusIndex(m.visual, spokenWordList(m.content), spokenAt) : -1} />
+                        <VisualDiagram visual={m.visual} {...diagramFocus(m)} />
                       )}
                       {reveal?.id !== m.id && m.resources && m.resources.length > 0 && (
                         <div style={{ marginTop: 6, whiteSpace: "normal" }}>
@@ -1670,9 +1677,13 @@ function followWord(el: HTMLElement) {
   if (!win) return;
   const w = el.getBoundingClientRect();
   const v = win.getBoundingClientRect();
-  if (w.top > v.top + 48 && w.bottom < v.bottom - 64) return;   // comfortably in view
+  // A pinned diagram covers the top of the window; the words being said must stay below it.
+  const pin = win.querySelector<HTMLElement>(".cc-inline-visual.is-pinned");
+  const pr = pin?.getBoundingClientRect();
+  const top = pr && pr.top <= w.top ? Math.max(v.top, pr.bottom) : v.top;   // only when the picture is above the word
+  if (w.top > top + 24 && w.bottom < v.bottom - 64) return;   // comfortably in view
   win.scrollTo({
-    top: win.scrollTop + (w.top - v.top) - v.height * 0.35,
+    top: win.scrollTop + (w.top - top) - (v.bottom - top) * 0.3,
     behavior: prefersReducedMotion() ? "auto" : "smooth",
   });
 }
