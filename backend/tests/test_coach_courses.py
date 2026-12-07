@@ -348,3 +348,39 @@ def test_a_filing_failure_does_not_break_the_lesson(db):
         r = _msg(sid)
     assert r.status_code == 200 and r.json()["recap"]["summary"] == "You covered A."
     assert "filed" not in r.json()["recap"]
+
+
+def test_tools_module_is_added_once_keeps_progress_and_refunds(db, monkeypatch):
+    monkeypatch.setitem(usage.FREE_LIMITS, "course", 10)
+    u = _user(db)
+    cid = _course().json()["id"]
+    good = json.dumps({"title": "IAM tools", "summary": "s", "objectives": ["Explain what an IdP does", "Name three IGA products"],
+                       "lessons": ["IdP", "IGA", "PAM"], "hands_on": "Okta developer account", "checkpoint": "map tools", "minutes": 60})
+    TOOL = "app.services.syllabus.client.messages.create"
+
+    class R:  # a model reply
+        content = [type("B", (), {"text": good})]
+
+    with patch(TOOL, return_value=R):
+        r = client.post(f"/career-coach/courses/{cid}/tooling")
+    assert r.status_code == 200
+    mods = r.json()["modules"]
+    assert len(mods) == 5 and mods[-1]["tooling"] is True and mods[-1]["id"] == "m5" and mods[0]["title"] == "Module 1"
+    db.expire_all()
+    assert usage.get_usage(db, u.id, "course") == 2
+    with patch(TOOL, side_effect=AssertionError("must not call again")):
+        assert len(client.post(f"/career-coach/courses/{cid}/tooling").json()["modules"]) == 5
+    cid2 = _course("Another Role").json()["id"]
+    with patch(TOOL, side_effect=RuntimeError("boom")):
+        assert client.post(f"/career-coach/courses/{cid2}/tooling").status_code == 502
+    db.expire_all()
+    assert usage.get_usage(db, u.id, "course") == 3
+
+
+def test_new_syllabus_prompt_asks_for_a_tools_module():
+    assert "tooling" in syllabus._prompt("IAM Analyst", "", [], "")
+
+
+def test_every_lesson_brief_ties_concepts_to_real_tools():
+    c = _syl()
+    assert "real tools of the field" in syllabus.brief(c, "m1")

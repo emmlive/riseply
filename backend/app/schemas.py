@@ -2422,6 +2422,7 @@ class CoachModuleOut(BaseModel):
     hands_on: str = ""
     checkpoint: str = ""
     minutes: int = 45
+    tooling: bool = False                  # the module that teaches the field's tools
     done: bool = False
     session_id: int | None = None          # the most recent session for this module
     session_status: str = ""               # in_progress | completed | ""

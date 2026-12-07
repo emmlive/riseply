@@ -161,6 +161,25 @@ def get_course(course_id: int, db: Session = Depends(get_db), user: models.User 
     return _course_out(db, get_owned(db, course_id, user.id))
 
 
+@router.post("/{course_id}/tooling", response_model=schemas.CoachCourseOut)
+def add_tooling_module(course_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """Add a module on the field's tools to a course that was built without one. Progress is kept."""
+    course = get_owned(db, course_id, user.id)
+    data = course_data(course)
+    if any(m.get("tooling") for m in data.get("modules", [])):
+        return _course_out(db, course)
+    usage.check_and_increment(db, user, ACTION, 1)
+    try:
+        new = syllabus.add_tooling(course.target_role, data)
+    except Exception as e:
+        usage.decrement(db, user.id, ACTION, 1)
+        print(f"[coach-course] Tools module failed for user {user.id}: {e}")
+        raise HTTPException(status_code=502, detail="Couldn't add the tools module right now — this attempt wasn't counted against your limit. Try again shortly.")
+    course.data = json.dumps(new)
+    db.commit()
+    return _course_out(db, course)
+
+
 @router.post("/{course_id}/archive", status_code=204)
 def archive_course(course_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     """Put a course away without losing it: it leaves the active list and the
