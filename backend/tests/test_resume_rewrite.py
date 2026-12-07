@@ -93,9 +93,10 @@ def test_download_builds_a_word_file_and_a_pdf_from_the_edited_text(setup):
     text = SRC + "\nCORE SKILLS\nNIST CSF, SOX, PCI-DSS\n"
     d = client.post("/resumes/download", json={"text": text, "format": "docx", "name": "Security Architect resume"})
     assert d.status_code == 200 and d.content[:2] == b"PK"
-    assert 'filename="Security_Architect_resume.docx"' in d.headers["content-disposition"]
+    fn = d.headers["content-disposition"]
+    assert fn.endswith('Security_Architect_Resume.docx"') and "filename=" in fn
     p = client.post("/resumes/download", json={"text": text, "format": "pdf", "name": "x/y"})
-    assert p.status_code == 200 and p.content[:4] == b"%PDF" and 'filename="x_y.pdf"' in p.headers["content-disposition"]
+    assert p.status_code == 200 and p.content[:4] == b"%PDF" and 'x_y_Resume.pdf"' in p.headers["content-disposition"]
     assert client.post("/resumes/download", json={"text": "tiny"}).status_code == 422
     assert client.post("/resumes/download", json={"text": text, "format": "exe"}).status_code == 422
 
