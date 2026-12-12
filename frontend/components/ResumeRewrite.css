@@ -13,3 +13,13 @@
 
 .rr-learn { border: 0; margin: 10px 0 0; padding: 0; }
 .rr-learn .rr-check { margin: 4px 0; align-items: flex-start; }
+
+.rr-reqs { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--border, #E2E5EA); border-radius: 10px; background: var(--surface-2, #F7F8FA); }
+.rr-reqs-title { margin: 0 0 6px; font-size: 14px; }
+.rr-req-group h4 { margin: 8px 0 4px; font-size: 13px; }
+.rr-req-group ul { list-style: none; margin: 0; padding: 0; }
+.rr-req { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; font-size: 13px; line-height: 1.45; }
+.rr-mark { flex: none; width: 1.2em; text-align: center; font-weight: 700; }
+.rr-req-met .rr-mark { color: #1F6F5C; }
+.rr-req-partial .rr-mark { color: #9A6B00; }
+.rr-req-missing .rr-mark { color: #B23B3B; }

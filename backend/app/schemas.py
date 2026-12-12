@@ -1673,10 +1673,22 @@ class SavedResumeCreate(BaseModel):
 
 class ResumeRewriteIn(BaseModel):
     resume_id: Optional[int] = None          # which saved resume; blank = the default
-    focus: str = Field(min_length=8, max_length=600)
+    focus: str = Field(default="", max_length=600)
+    posting: str = Field(default="", max_length=12000)   # a pasted job description to tailor to (optional)
     # Ids from GET /resumes/learning: study to show as training, not as job experience.
     learned: list[str] = Field(default_factory=list, max_length=12)
     keep: Literal["fit", "all", "brief"] = "fit"
+
+    @model_validator(mode="after")
+    def _needs_a_direction(self):
+        if len(self.focus.strip()) < 8 and len(self.posting.strip()) < 80:
+            raise ValueError("Say what the resume should focus on, or paste a job posting.")
+        return self
+
+
+class ResumeRequirementsIn(BaseModel):
+    text: str = Field(min_length=8, max_length=12000)   # a job posting, or a typed direction
+    resume_id: Optional[int] = None
 
 
 class ResumeLearningOut(BaseModel):
@@ -1695,6 +1707,7 @@ class ResumeRewriteOut(BaseModel):
     label: str
     base_label: str
     resume_text: str
+    requirements: Optional[dict] = None     # must-haves / nice-to-haves checked against the new text
 
 
 class SavedResumeUpdate(BaseModel):

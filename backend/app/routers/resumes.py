@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, defer
 from app.database import get_db
 from app.security import get_current_user
 from app import models, schemas
-from app.services import resume_facts, resume_learning, resume_rewrite, usage
+from app.services import job_requirements, resume_facts, resume_learning, resume_rewrite, usage
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
 
@@ -102,6 +102,23 @@ def learning_options(db: Session = Depends(get_db), user: models.User = Depends(
     return resume_learning.options(db, user.id)
 
 
+@router.post("/requirements")
+def check_requirements(
+    payload: schemas.ResumeRequirementsIn,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    """The must-haves and nice-to-haves in a job posting (or a typed direction), and which of them the
+    person's resume already shows. No AI and nothing is used up, so they can check before they write."""
+    if payload.resume_id is not None:
+        base = db.query(models.Resume).filter_by(id=payload.resume_id, user_id=user.id).first()
+        if not base:
+            raise HTTPException(status_code=404, detail="That resume wasn't found. Pick one from your list.")
+    else:
+        base = db.query(models.Resume).filter_by(user_id=user.id, is_default=True).first()
+    return job_requirements.analyze(payload.text, (base.resume_text if base else user.resume_text) or "")
+
+
 @router.post("/rewrite", response_model=schemas.ResumeRewriteOut)
 def rewrite_resume(
     payload: schemas.ResumeRewriteIn,
@@ -124,7 +141,8 @@ def rewrite_resume(
     usage.check_and_increment(db, user, "resume_rewrite", 1)
     try:
         label, text = resume_rewrite.rewrite(base_text, payload.focus, resume_facts.for_prompt(db, user.id),
-                                            resume_learning.lines(db, user.id, payload.learned), payload.keep)
+                                            resume_learning.lines(db, user.id, payload.learned), payload.keep,
+                                            payload.posting)
     except ValueError as e:
         usage.decrement(db, user.id, "resume_rewrite", 1)
         raise HTTPException(status_code=502, detail=f"{e} Your resume is unchanged. Try a shorter direction, or try again.")
@@ -132,7 +150,9 @@ def rewrite_resume(
         usage.decrement(db, user.id, "resume_rewrite", 1)
         print(f"[resume-rewrite] failed for user {user.id}: {e}")
         raise HTTPException(status_code=502, detail="Couldn't rewrite your resume just now. Try again shortly.")
-    return schemas.ResumeRewriteOut(label=label, base_label=base_label, resume_text=text)
+    reqs = job_requirements.analyze(payload.posting or payload.focus, text)
+    return schemas.ResumeRewriteOut(label=label, base_label=base_label, resume_text=text,
+                                    requirements=reqs if (reqs["must"] or reqs["nice"] or reqs["screening"]) else None)
 
 
 @router.patch("/{resume_id}", response_model=schemas.SavedResumeOut)
