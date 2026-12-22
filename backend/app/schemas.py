@@ -1691,6 +1691,17 @@ class ResumeRequirementsIn(BaseModel):
     resume_id: Optional[int] = None
 
 
+class AchievementDraftIn(BaseModel):
+    resume_text: str = Field(min_length=20, max_length=60000)   # the text as it is in the editor, saved or not
+    note: str = Field(min_length=8, max_length=500)             # the achievement, in their own rough words
+
+
+class AchievementInsertIn(BaseModel):
+    resume_text: str = Field(min_length=20, max_length=60000)
+    place: int = Field(ge=0)
+    bullet: str = Field(min_length=8, max_length=420)
+
+
 class ResumeLearningOut(BaseModel):
     id: str
     title: str

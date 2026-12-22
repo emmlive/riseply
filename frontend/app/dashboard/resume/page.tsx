@@ -17,6 +17,12 @@ export default function ResumePage() {
   const [replText, setReplText] = useState("");
   const [renames, setRenames] = useState<{ find: string; repl: string }[]>([]);
   const [note, setNote] = useState("");
+  // "Add an achievement": a rough note becomes one bullet the person approves and places.
+  const [achNote, setAchNote] = useState("");
+  const [ach, setAch] = useState<{ bullet: string; points: { label: string }[]; suggested: number | null; tip: string } | null>(null);
+  const [achPlace, setAchPlace] = useState(0);
+  const [achBusy, setAchBusy] = useState(false);
+  const [achError, setAchError] = useState("");
   const [saving, setSaving] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState("");
@@ -212,6 +218,32 @@ export default function ResumePage() {
     setFindText(""); setReplText(""); setSaved(false);
   }
 
+  async function draftAchievement() {
+    if (achBusy || achNote.trim().length < 8) return;
+    setAchBusy(true); setAchError(""); setAch(null);
+    try {
+      const d = await api<NonNullable<typeof ach>>("/resumes/achievement/draft", { method: "POST", body: JSON.stringify({ resume_text: resumeText, note: achNote.trim() }) });
+      setAch(d); setAchPlace(d.suggested ?? 0);
+    } catch (e) {
+      setAchError(e instanceof Error ? e.message : "Couldn't write that. Try again.");
+    } finally {
+      setAchBusy(false);
+    }
+  }
+
+  async function addAchievement() {
+    if (!ach || !ach.points.length) return;
+    setAchError("");
+    try {
+      const out = await api<{ resume_text: string }>("/resumes/achievement/insert", { method: "POST", body: JSON.stringify({ resume_text: resumeText, place: achPlace, bullet: ach.bullet }) });
+      setResumeText(out.resume_text); setSaved(false);
+      setNote(`Added under ${ach.points[achPlace]?.label || "your resume"}. Check it in the text below, then press Save resume.`);
+      setAch(null); setAchNote("");
+    } catch (e) {
+      setAchError(e instanceof Error ? e.message : "Couldn't add it. Try again.");
+    }
+  }
+
   if (!loaded) return <div><h1>Resume</h1><p className="muted">Loading your resumes…</p></div>;
   if (loadError) {
     return (
@@ -335,6 +367,39 @@ export default function ResumePage() {
           Tip for an employer that was renamed: &ldquo;Capital One (formerly Discover)&rdquo; keeps background and
           employment checks matching, because they look up the name you worked under at the time.
         </p>
+      </details>
+      <details className="field" style={{ marginBottom: 10 }}>
+        <summary style={{ cursor: "pointer", fontWeight: 600 }}>Add an achievement</summary>
+        <p className="hint" style={{ margin: "8px 0" }}>
+          Say what you did in your own words, with any numbers you have. Riseply turns it into one bullet in your resume&rsquo;s style,
+          using only what you tell it, and you choose where it goes. Nothing changes until you approve it.
+        </p>
+        <textarea rows={3} maxLength={500} value={achNote} onChange={(e) => { setAchNote(e.target.value); setAch(null); }}
+                  placeholder="Example: led the Discover access review, cut exceptions by 30%" aria-label="Your achievement" />
+        <div style={{ margin: "8px 0" }}>
+          <button className="btn btn-ghost btn-sm" onClick={draftAchievement} disabled={achBusy || achNote.trim().length < 8}>
+            {achBusy ? "Writing…" : "Write the bullet"}
+          </button>
+        </div>
+        {achError && <p className="error-text" role="alert">{achError}</p>}
+        {ach && (
+          <div style={{ border: "1px solid var(--border, #E2E5EA)", borderRadius: 10, padding: 12 }}>
+            <label className="hint" htmlFor="ach-bullet">Edit the wording if you like</label>
+            <textarea id="ach-bullet" rows={3} maxLength={420} value={ach.bullet} onChange={(e) => setAch({ ...ach, bullet: e.target.value })} />
+            {ach.tip && <p className="hint" style={{ margin: "6px 0 0" }}>Tip: {ach.tip}</p>}
+            {ach.points.length > 0 ? (
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
+                <label htmlFor="ach-place" className="hint">Put it under</label>
+                <select id="ach-place" value={achPlace} onChange={(e) => setAchPlace(Number(e.target.value))} style={{ flex: "1 1 260px" }}>
+                  {ach.points.map((p, i) => <option key={i} value={i}>{p.label}{ach.suggested === i ? " (suggested)" : ""}</option>)}
+                </select>
+                <button className="btn btn-primary btn-sm" onClick={addAchievement} disabled={ach.bullet.trim().length < 8}>Add to my resume</button>
+              </div>
+            ) : (
+              <p className="hint" style={{ margin: "8px 0 0" }}>Couldn&rsquo;t find a job or achievements section to put it under. Copy the bullet into the text yourself.</p>
+            )}
+          </div>
+        )}
       </details>
       {note && <p style={{ color: "var(--accent)", margin: "0 0 10px" }}>{note}</p>}
 
