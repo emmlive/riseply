@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, SavedResume } from "@/lib/api";
+import ResumeLivePreview from "@/components/ResumeLivePreview";
 import ResumeRewrite from "@/components/ResumeRewrite";
 import ResumeDownload from "@/components/ResumeDownload";
 
@@ -17,6 +18,7 @@ export default function ResumePage() {
   const [replText, setReplText] = useState("");
   const [renames, setRenames] = useState<{ find: string; repl: string }[]>([]);
   const [note, setNote] = useState("");
+  const [view, setView] = useState<"edit" | "preview">("edit");
   // "Update my resume": plain words in, a preview of exact changes out, nothing applied until approved.
   type Change = { id: number; kind: "rename" | "replace" | "remove" | "add"; find?: string; replace?: string; count?: number;
     examples?: { before: string; after: string }[]; lines?: string[]; risky?: boolean; fact?: boolean;
@@ -518,14 +520,26 @@ export default function ResumePage() {
         ) : null;
       })()}
 
-      <div className="field">
-        <textarea
-          rows={20}
-          value={resumeText}
-          onChange={(e) => setResumeText(e.target.value)}
-          placeholder="Paste your resume text here, or upload a file above…"
-        />
+      <div role="tablist" aria-label="Resume view" style={{ display: "flex", gap: 6, margin: "0 0 8px" }}>
+        {(["edit", "preview"] as const).map((v) => (
+          <button key={v} role="tab" aria-selected={view === v} id={`rv-${v}`}
+                  className={`btn btn-sm ${view === v ? "btn-primary" : "btn-ghost"}`} onClick={() => setView(v)}>
+            {v === "edit" ? "Edit text" : "Preview"}
+          </button>
+        ))}
       </div>
+      {view === "edit" ? (
+        <div className="field" role="tabpanel" aria-labelledby="rv-edit">
+          <textarea
+            rows={20}
+            value={resumeText}
+            onChange={(e) => setResumeText(e.target.value)}
+            placeholder="Paste your resume text here, or upload a file above…"
+          />
+        </div>
+      ) : (
+        <div className="field" role="tabpanel" aria-labelledby="rv-preview"><ResumeLivePreview text={resumeText} name={label} /></div>
+      )}
 
       <div style={{ marginBottom: 12 }}>
         <ResumeDownload text={resumeText} name={label} />
