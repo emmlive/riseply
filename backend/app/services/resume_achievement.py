@@ -57,18 +57,21 @@ def points(text: str) -> list[dict]:
     return [p for p in out if p["kind"] == "role" or re.search(r"ACHIEVE|HIGHLIGHT|ACCOMPLISH|PROJECT|IMPACT", p["label"])][:14]
 
 
-def insert(text: str, index: int, bullet: str) -> str:
-    """The text with the bullet added at the end of place `index`, in the style of the lines already there."""
-    pts = points(text)
+def insert_at(text: str, pts: list[dict], index: int, bullet: str) -> str:
+    """Insert at place `index` of an already computed list of places (several adds can share one list)."""
     if not 0 <= index < len(pts):
         raise ValueError("Pick where it should go.")
     lines = text.split("\n")
     after = pts[index]["after"]
     near = [ln for ln in lines[max(0, after - 4): after + 1] if _BULLET.match(ln)]
     m = _BULLET.match(near[-1]) if near else None
-    line = (f"{m.group(1)}{m.group(2)} " if m else "") + bullet.strip()
-    lines.insert(after + 1, line)
+    lines.insert(after + 1, (f"{m.group(1)}{m.group(2)} " if m else "") + bullet.strip())
     return "\n".join(lines)
+
+
+def insert(text: str, index: int, bullet: str) -> str:
+    """The text with the bullet added at the end of place `index`, in the style of the lines already there."""
+    return insert_at(text, points(text), index, bullet)
 
 
 def _prompt(resume: str, rough: str, pts: list[dict]) -> str:

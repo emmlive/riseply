@@ -17,6 +17,15 @@ export default function ResumePage() {
   const [replText, setReplText] = useState("");
   const [renames, setRenames] = useState<{ find: string; repl: string }[]>([]);
   const [note, setNote] = useState("");
+  // "Update my resume": plain words in, a preview of exact changes out, nothing applied until approved.
+  type Change = { id: number; kind: "rename" | "replace" | "remove" | "add"; find?: string; replace?: string; count?: number;
+    examples?: { before: string; after: string }[]; lines?: string[]; risky?: boolean; fact?: boolean;
+    bullet?: string; points?: { label: string }[]; suggested?: number | null; tip?: string; place?: number };
+  const [updReq, setUpdReq] = useState("");
+  const [upd, setUpd] = useState<{ changes: Change[]; problems: string[]; used_ai: boolean } | null>(null);
+  const [updOn, setUpdOn] = useState<Record<number, boolean>>({});
+  const [updBusy, setUpdBusy] = useState(false);
+  const [updError, setUpdError] = useState("");
   // "Add an achievement": a rough note becomes one bullet the person approves and places.
   const [achNote, setAchNote] = useState("");
   const [ach, setAch] = useState<{ bullet: string; points: { label: string }[]; suggested: number | null; tip: string } | null>(null);
@@ -218,6 +227,39 @@ export default function ResumePage() {
     setFindText(""); setReplText(""); setSaved(false);
   }
 
+  async function planUpdate() {
+    if (updBusy || updReq.trim().length < 3) return;
+    setUpdBusy(true); setUpdError(""); setUpd(null);
+    try {
+      const out = await api<NonNullable<typeof upd>>("/resumes/update/plan", { method: "POST", body: JSON.stringify({ resume_text: resumeText, request: updReq.trim() }) });
+      out.changes = out.changes.map((c) => c.kind === "add" ? { ...c, place: c.suggested ?? 0 } : c);
+      setUpd(out);
+      setUpdOn(Object.fromEntries(out.changes.map((c) => [c.id, !c.risky])));
+    } catch (e) {
+      setUpdError(e instanceof Error ? e.message : "Couldn't read that. Try again.");
+    } finally {
+      setUpdBusy(false);
+    }
+  }
+
+  async function applyUpdate() {
+    if (!upd) return;
+    const chosen = upd.changes.filter((c) => updOn[c.id]);
+    if (!chosen.length) return;
+    setUpdError("");
+    try {
+      const out = await api<{ resume_text: string; done: { id: number; ok: boolean; message: string }[]; renames: { find: string; replace: string }[] }>(
+        "/resumes/update/apply", { method: "POST", body: JSON.stringify({ resume_text: resumeText, changes: chosen.map((c) => ({ id: c.id, kind: c.kind, find: c.find, replace: c.replace, place: c.place, bullet: c.bullet })) }) });
+      setResumeText(out.resume_text); setSaved(false);
+      setRenames([...renames, ...out.renames.map((r) => ({ find: r.find, repl: r.replace }))]);
+      const ok = out.done.filter((d) => d.ok).length, bad = out.done.filter((d) => !d.ok);
+      setNote(`Applied ${ok} change${ok === 1 ? "" : "s"} to the text below${bad.length ? `; skipped ${bad.length} (${bad[0].message})` : ""}. Check it, then press Save resume.`);
+      setUpd(null); setUpdReq("");
+    } catch (e) {
+      setUpdError(e instanceof Error ? e.message : "Couldn't apply that. Try again.");
+    }
+  }
+
   async function draftAchievement() {
     if (achBusy || achNote.trim().length < 8) return;
     setAchBusy(true); setAchError(""); setAch(null);
@@ -347,6 +389,68 @@ export default function ResumePage() {
           No original file kept. The extension will attach a plain PDF made from your resume text. Upload your own PDF or Word file above to attach that instead.
         </p>
       )}
+
+      <section className="field" style={{ marginBottom: 12 }} aria-label="Update my resume">
+        <h3 style={{ margin: "0 0 4px", fontSize: "1rem" }}>Update my resume</h3>
+        <p className="hint" style={{ margin: "0 0 8px" }}>
+          Say what changed, one change per line. For example: <em>Discover Financial Services is now Capital One</em>, <em>remove the Primavera bullet</em>,
+          <em> add: led the access review, cut exceptions by 30%</em>. You&rsquo;ll see exactly what would change before anything does.
+          Renames and removals cost nothing.
+        </p>
+        <textarea rows={3} maxLength={1200} value={updReq} onChange={(e) => { setUpdReq(e.target.value); setUpd(null); }}
+                  aria-label="What changed" placeholder={"Discover Financial Services is now Capital One\nadd: led the access review, cut exceptions by 30%"} />
+        <div style={{ margin: "8px 0" }}>
+          <button className="btn btn-primary btn-sm" onClick={planUpdate} disabled={updBusy || updReq.trim().length < 3}>
+            {updBusy ? "Reading…" : "Preview the changes"}
+          </button>
+        </div>
+        {updError && <p className="error-text" role="alert">{updError}</p>}
+        {upd && (
+          <div style={{ border: "1px solid var(--border, #E2E5EA)", borderRadius: 10, padding: 12 }}>
+            {upd.changes.length === 0 && <p style={{ margin: 0 }}>Nothing to change yet.</p>}
+            {upd.changes.map((c) => (
+              <div key={c.id} style={{ padding: "8px 0", borderBottom: "1px solid var(--border, #E2E5EA)" }}>
+                <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontWeight: 600 }}>
+                  <input type="checkbox" checked={!!updOn[c.id]} onChange={(e) => setUpdOn({ ...updOn, [c.id]: e.target.checked })} />
+                  <span>
+                    {c.kind === "add" ? "Add this achievement"
+                      : c.kind === "remove" ? `Remove ${c.count} line${c.count === 1 ? "" : "s"} mentioning “${c.find}”`
+                      : `Change “${c.find}” to “${c.replace}” (${c.count} place${c.count === 1 ? "" : "s"})`}
+                  </span>
+                </label>
+                {c.fact && <p className="hint" role="note" style={{ margin: "4px 0 0 26px", color: "#9A6B00" }}>You&rsquo;re changing a fact. Employers can verify titles and dates, so make sure it&rsquo;s exactly right.</p>}
+                {c.risky && <p className="hint" style={{ margin: "4px 0 0 26px", color: "#9A6B00" }}>That word is on several lines. Check the list, then tick the box if you want all of them gone.</p>}
+                {(c.kind === "rename" || c.kind === "replace") && (c.examples || []).map((ex, i) => (
+                  <p key={i} className="hint" style={{ margin: "4px 0 0 26px" }}><s>{ex.before}</s><br />{ex.after}</p>
+                ))}
+                {c.kind === "remove" && (c.lines || []).map((l, i) => <p key={i} className="hint" style={{ margin: "4px 0 0 26px" }}><s>{l}</s></p>)}
+                {c.kind === "add" && (
+                  <div style={{ margin: "6px 0 0 26px" }}>
+                    <textarea rows={3} maxLength={420} aria-label="Edit the bullet" value={c.bullet}
+                              onChange={(e) => setUpd({ ...upd, changes: upd.changes.map((x) => x.id === c.id ? { ...x, bullet: e.target.value } : x) })} />
+                    {c.tip && <p className="hint" style={{ margin: "4px 0" }}>Tip: {c.tip}</p>}
+                    {(c.points || []).length > 0 ? (
+                      <select aria-label="Put it under" value={c.place ?? 0}
+                              onChange={(e) => setUpd({ ...upd, changes: upd.changes.map((x) => x.id === c.id ? { ...x, place: Number(e.target.value) } : x) })}>
+                        {(c.points || []).map((p, i) => <option key={i} value={i}>Under {p.label}{c.suggested === i ? " (suggested)" : ""}</option>)}
+                      </select>
+                    ) : <p className="hint">Couldn&rsquo;t find a job or achievements section to put it under.</p>}
+                  </div>
+                )}
+              </div>
+            ))}
+            {upd.problems.map((p, i) => <p key={i} className="hint" style={{ margin: "8px 0 0" }}>Skipped: {p}</p>)}
+            {upd.changes.length > 0 && (
+              <div style={{ marginTop: 10 }}>
+                <button className="btn btn-primary btn-sm" onClick={applyUpdate} disabled={!upd.changes.some((c) => updOn[c.id])}>
+                  Apply {upd.changes.filter((c) => updOn[c.id]).length} change{upd.changes.filter((c) => updOn[c.id]).length === 1 ? "" : "s"}
+                </button>
+                <span className="hint"> Nothing is saved until you press Save resume.</span>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       <details className="field" style={{ marginBottom: 10 }}>
         <summary style={{ cursor: "pointer", fontWeight: 600 }}>Change a name or word everywhere</summary>
