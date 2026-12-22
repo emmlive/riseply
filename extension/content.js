@@ -875,7 +875,17 @@
       // the person's Autofill profile. If it can't be loaded, basic autofill
       // above still stands.
       let profileHint = "";
-      const prof = await sendMessage({ type: "GET_AUTOFILL_PROFILE" });
+      // Riseply's server can be slow to wake after idle, so give the profile longer than
+      // a normal call and try a second time before giving up. If it still can't be
+      // loaded, say so: skipping it silently looked like "no fields on this page".
+      btn.textContent = "Loading your profile…";
+      let prof = await sendMessage({ type: "GET_AUTOFILL_PROFILE" }, 30000);
+      if (!prof.success && !prof.contextInvalidated) prof = await sendMessage({ type: "GET_AUTOFILL_PROFILE" }, 30000);
+      btn.textContent = "Filling…";
+      const profileDown = !prof.success;
+      const profileNote = profileDown
+        ? `<p class="hint" style="margin-top:8px;color:#B23B3B;"><strong>Your Autofill profile didn't load</strong> (${escapeHtml(prof.error || "Riseply took too long to answer")}), so only basic details were tried and your saved answers were skipped. Wait a minute and press Autofill again.</p>`
+        : "";
       const tailored = pageApp && pageApp.has_tailored ? pageApp.application_id : null;
       let resumeFile = null; // fetched once, whichever frame has the upload box
       const getResume = async () => {
@@ -943,7 +953,7 @@
           ${reviewHtml(reviewItems)}
           ${leftHtml}
           <p class="hint" style="margin-top:4px;">Fields you had already filled were left alone. Questions you haven't answered in your Autofill profile are left for you. Need another job or school? Add the section on the form and press Autofill again.</p>
-          ${profileHint}
+          ${profileHint}${profileNote}
         `;
       } else {
         const gateBtn = findApplicationGateButton();
@@ -962,7 +972,9 @@
             fillWhenFormAppears(root, btn, slot);
           });
         } else {
-          slot.innerHTML = `<p class="filled-list">Couldn't find matching fields on this page.</p>${leftHtml}`;
+          slot.innerHTML = profileDown
+            ? `${profileNote}${leftHtml}`
+            : `<p class="filled-list">Couldn't find matching fields on this page.</p>${leftHtml}`;
         }
       }
 

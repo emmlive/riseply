@@ -54,7 +54,17 @@ async function apiFetch(path, options = {}) {
 
   log("fetching", path, "...");
   const start = Date.now();
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  // A request that never answers must not hold the worker (and the page waiting on it) forever.
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), options.timeoutMs || 40000);
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { ...options, headers, signal: ctl.signal });
+  } catch (e) {
+    throw new Error(e && e.name === "AbortError" ? "Riseply took too long to answer" : "Couldn't reach Riseply");
+  } finally {
+    clearTimeout(timer);
+  }
   log(path, "responded with status", res.status, "after", Date.now() - start, "ms");
 
   const isJson = (res.headers.get("content-type") || "").includes("application/json");
@@ -129,6 +139,24 @@ async function saveFrameList(tabId, ids) {
   if (ids.length) all[tabId] = ids; else delete all[tabId];
   await chrome.storage.session.set({ riseply_frames: all });
 }
+// Waits for every frame, but once one frame has answered the rest get a short grace
+// period: a frame whose script never replies (an ad, a hidden widget) must not hold up
+// the answer from the frame that holds the form.
+async function allFrames(promises, graceMs) {
+  const results = new Array(promises.length);
+  let answered = false, finish;
+  const done = new Promise((r) => { finish = r; });
+  let left = promises.length;
+  if (!left) return [];
+  promises.forEach((p, i) => p.then((a) => {
+    results[i] = a; left--;
+    if (!a.failed && !answered) { answered = true; setTimeout(finish, graceMs); }
+    if (!left) finish();
+  }));
+  await done;
+  return results.map((a, i) => a || { frameId: -1, failed: true, slow: i });
+}
+
 function sendToFrame(tabId, frameId, op, args, timeoutMs) {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve({ frameId, failed: true }), timeoutMs);
@@ -443,8 +471,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const known = await frameList(tabId);
           const targets = message.frameId != null ? [message.frameId] : known;
           const timeout = message.timeoutMs || 30000;
-          const answers = await Promise.all(targets.map((id) => sendToFrame(tabId, id, message.op, message.args || {}, timeout)));
-          const gone = answers.filter((a) => a.failed).map((a) => a.frameId);
+          // Long operations (filling lists) get the full time; quick looks give a silent frame 3 seconds.
+          const grace = message.op === "probe" ? 3000 : timeout;
+          const answers = await allFrames(targets.map((id) => sendToFrame(tabId, id, message.op, message.args || {}, timeout)), grace);
+          const gone = answers.filter((a) => a.failed && a.frameId >= 0).map((a) => a.frameId);
           if (gone.length) await saveFrameList(tabId, known.filter((id) => !gone.includes(id)));
           sendResponse({ success: true, results: answers.filter((a) => !a.failed).map((a) => ({ frameId: a.frameId, result: a.result })) });
           break;
