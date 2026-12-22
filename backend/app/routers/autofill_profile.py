@@ -51,6 +51,20 @@ def put_profile(body: dict = Body(...), db: Session = Depends(get_db), user: mod
     return {"profile": _save(db, user.id, body.get("profile", body))}
 
 
+@router.post("/replace")
+def replace_in_profile(body: dict = Body(...), db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """Change a name or phrase in the Autofill profile's work history, education and skills, for when
+    the person has just changed it in their resume (an employer that was renamed, say). Not metered."""
+    find = str(body.get("find") or "").strip()
+    repl = str(body.get("replace") if body.get("replace") is not None else "").strip()
+    if len(find) < 2 or len(find) > 120 or len(repl) > 120:
+        raise HTTPException(status_code=400, detail="Give the words to change (2 to 120 characters) and what to change them to.")
+    new, n = svc.replace_text(load(db, user.id), find, repl)
+    if n:
+        _save(db, user.id, new)
+    return {"changed": n}
+
+
 @router.post("/from-resume")
 def from_resume(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     """Propose work history, education and skills from the default resume.

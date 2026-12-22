@@ -124,3 +124,25 @@ def test_citizenship_background_drug_and_travel_answers_are_saved(db):
     a = r.json()["profile"]["answers"]
     assert a["us_citizen"] == "yes" and a["background_check_ok"] == "yes" and a["drug_test_ok"] == "no"
     assert a["willing_to_travel"] == ""          # not a yes/no: dropped
+
+
+def test_replace_text_changes_every_section_case_insensitively():
+    p = svc.empty()
+    p["work"] = [{"company": "Discover Financial Services", "title": "IT Auditor", "location": "", "start": "2018", "end": "2024",
+                  "current": False, "summary": "Audited controls at discover financial services."},
+                 {"company": "Bank", "title": "Analyst", "location": "", "start": "", "end": "", "current": False, "summary": ""}]
+    new, n = svc.replace_text(p, "Discover Financial Services", "Capital One (formerly Discover)")
+    assert n == 2
+    assert new["work"][0]["company"] == "Capital One (formerly Discover)" and "Capital One" in new["work"][0]["summary"]
+    assert new["work"][1]["company"] == "Bank"
+    assert svc.replace_text(p, "Nowhere Inc", "X")[1] == 0
+
+
+def test_replace_endpoint_updates_own_profile_and_validates(db):
+    _user(db)
+    client.put("/autofill-profile", json={"profile": {"work": [{"company": "Discover Financial Services", "title": "Auditor"}]}})
+    r = client.post("/autofill-profile/replace", json={"find": "Discover Financial Services", "replace": "Capital One"})
+    assert r.status_code == 200 and r.json()["changed"] == 1
+    assert client.get("/autofill-profile").json()["profile"]["work"][0]["company"] == "Capital One"
+    assert client.post("/autofill-profile/replace", json={"find": "x", "replace": "y"}).status_code == 400
+    assert client.post("/autofill-profile/replace", json={"find": "Nothing Here", "replace": "y"}).json()["changed"] == 0
