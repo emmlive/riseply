@@ -39,7 +39,7 @@ function loadBackground() {
     const body = url.endsWith("/applications/apply-queue") ? QUEUE_API : url.endsWith("/extension/applied") ? { found: true } : {};
     return { ok: true, status: 200, headers: { get: () => "application/json" }, json: async () => body };
   };
-  const ctx = vm.createContext({ chrome, fetch, console: { log() {}, error() {}, warn() {} }, setTimeout, clearTimeout, URL });
+  const ctx = vm.createContext({ chrome, fetch, console: { log() {}, error() {}, warn() {} }, setTimeout, clearTimeout, URL, AbortController });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "background.js"), "utf8"), ctx);
   const send = (message, tabId) => new Promise((resolve) => {
     listeners.message(message, { tab: tabId == null ? undefined : { id: tabId } }, resolve);
