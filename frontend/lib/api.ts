@@ -1141,6 +1141,22 @@ export async function downloadFile(path: string, fallbackFilename: string) {
   window.URL.revokeObjectURL(url);
 }
 
+// A file the server builds from what we send, as a blob to show on the page (no download).
+export async function fetchPostBlob(path: string, body: unknown): Promise<Blob> {
+  const token = getToken();
+  const res = await fetch(`${API_URL}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    let detail = "";
+    try { detail = (await res.json()).detail || ""; } catch { /* not JSON */ }
+    throw new Error(detail || "Couldn't make the preview. Try again.");
+  }
+  return res.blob();
+}
+
 // Download a file the server builds from what we send (for example the resume
 // text exactly as it is on screen, edits included).
 export async function downloadPost(path: string, body: unknown, fallbackFilename: string) {
