@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, defer
 from app.database import get_db
 from app.security import get_current_user
 from app import models, schemas
-from app.services import job_requirements, resume_facts, resume_learning, resume_rewrite, usage
+from app.services import job_requirements, resume_achievement, resume_facts, resume_learning, resume_rewrite, usage
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
 
@@ -117,6 +117,34 @@ def check_requirements(
     else:
         base = db.query(models.Resume).filter_by(user_id=user.id, is_default=True).first()
     return job_requirements.analyze(payload.text, (base.resume_text if base else user.resume_text) or "")
+
+
+@router.post("/achievement/draft")
+def draft_achievement(
+    payload: schemas.AchievementDraftIn,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    """A clean bullet from the person's rough note, using only what they said, plus the places it could go."""
+    usage.check_and_increment(db, user, "resume_achievement", 1)
+    try:
+        return resume_achievement.draft(payload.resume_text, payload.note)
+    except ValueError as e:
+        usage.decrement(db, user.id, "resume_achievement", 1)
+        raise HTTPException(status_code=502, detail=f"{e} This attempt wasn't counted. Add what you did and any numbers, then try again.")
+    except Exception as e:
+        usage.decrement(db, user.id, "resume_achievement", 1)
+        print(f"[resume-achievement] failed for user {user.id}: {e}")
+        raise HTTPException(status_code=502, detail="Couldn't write that right now. This attempt wasn't counted. Try again shortly.")
+
+
+@router.post("/achievement/insert")
+def insert_achievement(payload: schemas.AchievementInsertIn, user: models.User = Depends(get_current_user)):
+    """The resume text with the approved bullet added where the person chose. No AI; nothing is saved here."""
+    try:
+        return {"resume_text": resume_achievement.insert(payload.resume_text, payload.place, payload.bullet)}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post("/rewrite", response_model=schemas.ResumeRewriteOut)
