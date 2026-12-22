@@ -1702,6 +1702,16 @@ class AchievementInsertIn(BaseModel):
     bullet: str = Field(min_length=8, max_length=420)
 
 
+class ResumeUpdatePlanIn(BaseModel):
+    resume_text: str = Field(min_length=20, max_length=60000)
+    request: str = Field(min_length=3, max_length=1200)
+
+
+class ResumeUpdateApplyIn(BaseModel):
+    resume_text: str = Field(min_length=20, max_length=60000)
+    changes: list[dict] = Field(min_length=1, max_length=12)
+
+
 class ResumeLearningOut(BaseModel):
     id: str
     title: str

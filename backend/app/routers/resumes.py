@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, defer
 from app.database import get_db
 from app.security import get_current_user
 from app import models, schemas
-from app.services import job_requirements, resume_achievement, resume_facts, resume_learning, resume_rewrite, usage
+from app.services import job_requirements, resume_achievement, resume_facts, resume_update, resume_learning, resume_rewrite, usage
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
 
@@ -117,6 +117,34 @@ def check_requirements(
     else:
         base = db.query(models.Resume).filter_by(user_id=user.id, is_default=True).first()
     return job_requirements.analyze(payload.text, (base.resume_text if base else user.resume_text) or "")
+
+
+@router.post("/update/plan")
+def plan_update(
+    payload: schemas.ResumeUpdatePlanIn,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    """Reads a plain-words update ("Discover is now Capital One", "remove the Primavera bullet", "add: ...") into a
+    preview of exact changes. Renames and removals are read without AI and cost nothing; only requests that need the
+    model count against the monthly limit (once per request, refunded if it fails). Nothing is changed here."""
+    metered = resume_update.needs_ai(payload.request)
+    if metered:
+        usage.check_and_increment(db, user, "resume_achievement", 1)
+    try:
+        return resume_update.plan(payload.resume_text, payload.request)
+    except Exception as e:
+        if metered:
+            usage.decrement(db, user.id, "resume_achievement", 1)
+        print(f"[resume-update] failed for user {user.id}: {e}")
+        raise HTTPException(status_code=502, detail="Couldn't read that request right now" + (", and it wasn't counted against your limit" if metered else "") +
+                            ". Try again, or use one change per line like “Discover is now Capital One”.")
+
+
+@router.post("/update/apply")
+def apply_update(payload: schemas.ResumeUpdateApplyIn, user: models.User = Depends(get_current_user)):
+    """The resume text with the approved changes applied. No AI, nothing saved here."""
+    return resume_update.apply(payload.resume_text, payload.changes)
 
 
 @router.post("/achievement/draft")
