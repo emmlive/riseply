@@ -12,6 +12,11 @@ export default function ResumePage() {
   const [resumeText, setResumeText] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [saved, setSaved] = useState(false);
+  // "Change a name or word" panel: the pairs applied since the last save, so Save can carry them to the Autofill profile.
+  const [findText, setFindText] = useState("");
+  const [replText, setReplText] = useState("");
+  const [renames, setRenames] = useState<{ find: string; repl: string }[]>([]);
+  const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState("");
@@ -88,6 +93,21 @@ export default function ResumePage() {
       }
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
+      // The Autofill profile keeps its own copy of work history and schools, so a changed
+      // employer name is carried over there too or the forms would still say the old one.
+      if (renames.length) {
+        let places = 0;
+        for (const r of renames) {
+          try {
+            const out = await api<{ changed: number }>("/autofill-profile/replace", { method: "POST", body: JSON.stringify({ find: r.find, replace: r.repl }) });
+            places += out.changed;
+          } catch { /* the resume is saved; the profile can be edited on its own page */ }
+        }
+        setRenames([]);
+        setNote(places ? `Saved. Also changed ${places} place${places === 1 ? "" : "s"} in your Autofill profile, so application forms use the new wording.` : "");
+      } else {
+        setNote("");
+      }
     } catch (err: any) {
       setError(err.message || "Couldn't save your resume.");
     } finally {
@@ -177,6 +197,19 @@ export default function ResumePage() {
     const file = e.target.files?.[0];
     if (file) handleFile(file);
     e.target.value = ""; // allow re-selecting the same file later
+  }
+
+  const matches = findText.trim().length >= 2
+    ? (resumeText.match(new RegExp(findText.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")) || []).length : 0;
+
+  function applyReplace() {
+    const find = findText.trim();
+    if (find.length < 2 || !matches) return;
+    const re = new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+    setResumeText(resumeText.replace(re, () => replText.trim()));
+    setRenames([...renames, { find, repl: replText.trim() }]);
+    setNote(`Changed ${matches} place${matches === 1 ? "" : "s"} in the text below. Press Save resume to keep it.`);
+    setFindText(""); setReplText(""); setSaved(false);
   }
 
   if (!loaded) return <div><h1>Resume</h1><p className="muted">Loading your resumes…</p></div>;
@@ -282,6 +315,39 @@ export default function ResumePage() {
           No original file kept. The extension will attach a plain PDF made from your resume text. Upload your own PDF or Word file above to attach that instead.
         </p>
       )}
+
+      <details className="field" style={{ marginBottom: 10 }}>
+        <summary style={{ cursor: "pointer", fontWeight: 600 }}>Change a name or word everywhere</summary>
+        <p className="hint" style={{ margin: "8px 0" }}>
+          Use this when something changed, like a company that was renamed or bought. It changes the text below and,
+          when you save, the same words in your Autofill profile.
+        </p>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <input aria-label="Change this" placeholder="Change this (Discover Financial Services)" value={findText}
+                 onChange={(e) => setFindText(e.target.value)} style={{ flex: "1 1 220px" }} />
+          <input aria-label="To this" placeholder="To this (Capital One (formerly Discover))" value={replText}
+                 onChange={(e) => setReplText(e.target.value)} style={{ flex: "1 1 220px" }} />
+          <button className="btn btn-ghost btn-sm" onClick={applyReplace} disabled={!matches}>
+            {findText.trim().length < 2 ? "Replace all" : matches ? `Replace ${matches} place${matches === 1 ? "" : "s"}` : "Not found"}
+          </button>
+        </div>
+        <p className="hint" style={{ margin: "8px 0 0" }}>
+          Tip for an employer that was renamed: &ldquo;Capital One (formerly Discover)&rdquo; keeps background and
+          employment checks matching, because they look up the name you worked under at the time.
+        </p>
+      </details>
+      {note && <p style={{ color: "var(--accent)", margin: "0 0 10px" }}>{note}</p>}
+
+      {(() => {
+        const cur = resumes.find((r) => r.id === activeId);
+        return cur && cur.file_name && !pendingFile && cur.resume_text !== resumeText ? (
+          <p className="hint" role="status" style={{ margin: "0 0 12px", color: "#9A6B00" }}>
+            You&rsquo;ve changed the text, but the kept file <strong>{cur.file_name}</strong> still has the old wording, and
+            that file is what the browser extension attaches. <button className="sg-link" onClick={removeFile}>Remove the file</button> and
+            it will attach a fresh PDF made from this text instead (save first so the new text is used).
+          </p>
+        ) : null;
+      })()}
 
       <div className="field">
         <textarea

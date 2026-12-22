@@ -60,6 +60,28 @@ def clean_work(items) -> list[dict]:
     return out
 
 
+def replace_text(profile: dict, find: str, repl: str) -> tuple[dict, int]:
+    """Change a name or phrase wherever it appears in the work history, education and skills
+    (case-insensitive). Returns the profile and how many places changed."""
+    import re
+    pat = re.compile(re.escape(find.strip()), re.IGNORECASE)
+    n = 0
+
+    def sub(v):
+        nonlocal n
+        if not isinstance(v, str):
+            return v
+        new, k = pat.subn(lambda _m: repl, v)
+        n += k
+        return new
+
+    out = dict(profile)
+    out["work"] = [{**w, **{k: sub(w.get(k)) for k in ("company", "title", "location", "summary")}} for w in profile.get("work", [])]
+    out["education"] = [{**e, **{k: sub(e.get(k)) for k in ("school", "degree", "field")}} for e in profile.get("education", [])]
+    out["skills"] = [sub(x) for x in profile.get("skills", [])]
+    return clean(out), n
+
+
 def clean_education(items) -> list[dict]:
     out = []
     for e in (items if isinstance(items, list) else [])[:MAX_EDU]:
