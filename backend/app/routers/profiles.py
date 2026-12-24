@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
 from app.security import get_current_user
-from app.services import usage
+from app.services import resume_roles, usage
 
 router = APIRouter(prefix="/profiles", tags=["profiles"])
 
@@ -30,6 +30,40 @@ def _to_out(p: models.SearchProfile) -> schemas.SearchProfileOut:
 def list_profiles(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = db.query(models.SearchProfile).filter_by(user_id=user.id).all()
     return [_to_out(p) for p in rows]
+
+
+@router.post("/from-resume")
+def roles_from_resume(
+    payload: schemas.RolesFromResumeIn,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Job titles this person's own resume supports, to start a search from. Nothing is created here:
+    the page lets them pick titles, then saves a normal search profile."""
+    if payload.resume_id is not None:
+        base = db.query(models.Resume).filter_by(id=payload.resume_id, user_id=user.id).first()
+        if not base:
+            raise HTTPException(status_code=404, detail="That resume wasn't found. Pick one from your list.")
+    else:
+        base = db.query(models.Resume).filter_by(user_id=user.id, is_default=True).first()
+    text = ((base.resume_text if base else user.resume_text) or "").strip()
+    if len(text) < 200:
+        raise HTTPException(status_code=400, detail="Add your resume first (Resume page), then come back to find roles that fit it.")
+    have: list[str] = []
+    for p in db.query(models.SearchProfile).filter_by(user_id=user.id).all():
+        have += json.loads(p.titles or "[]")
+    usage.check_and_increment(db, user, "resume_roles", 1)
+    try:
+        out = resume_roles.suggest(text, have)
+    except ValueError as e:
+        usage.decrement(db, user.id, "resume_roles", 1)
+        raise HTTPException(status_code=502, detail=f"{e} This attempt wasn't counted. Try again.")
+    except Exception as e:
+        usage.decrement(db, user.id, "resume_roles", 1)
+        print(f"[resume-roles] failed for user {user.id}: {e}")
+        raise HTTPException(status_code=502, detail="Couldn't read your resume right now. This attempt wasn't counted. Try again shortly.")
+    out["location"] = (user.location or "").strip()
+    return out
 
 
 @router.post("", response_model=schemas.SearchProfileOut)
