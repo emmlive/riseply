@@ -9,6 +9,7 @@ costing us" signal, not for precise billing reconciliation.
 ESTIMATED_COST_PER_ACTION = {
     "match": 0.008,
     "resume_achievement": 0.004,
+    "resume_roles": 0.006,
     "tailor_resume": 0.019,
     "interview_prep": 0.020,
     "onboarding_plan": 0.025,

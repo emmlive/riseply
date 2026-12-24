@@ -135,6 +135,10 @@ class SearchProfileIn(BaseModel):
     radius_miles: int | None = None
 
 
+class RolesFromResumeIn(BaseModel):
+    resume_id: int | None = None   # default: the person's default resume
+
+
 class SearchProfileOut(SearchProfileIn):
     id: int
 

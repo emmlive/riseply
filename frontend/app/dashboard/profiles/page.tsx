@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, SearchProfile } from "@/lib/api";
+import RolesFromResume from "@/components/RolesFromResume";
 
 const EMPTY: Omit<SearchProfile, "id"> = {
   name: "",
@@ -86,6 +87,8 @@ export default function ProfilesPage() {
         profile it matches best, as long as it clears that profile&apos;s minimum
         match score.
       </p>
+
+      {!editing && <RolesFromResume onCreated={load} />}
 
       {profiles.length === 0 && !editing && (
         <div className="empty-state">
