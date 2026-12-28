@@ -1682,6 +1682,8 @@ class ResumeRewriteIn(BaseModel):
     # Ids from GET /resumes/learning: study to show as training, not as job experience.
     learned: list[str] = Field(default_factory=list, max_length=12)
     keep: Literal["fit", "all", "brief"] = "fit"
+    # The text as it is in the editor, saved or not. When given, it is what gets rewritten.
+    resume_text: Optional[str] = Field(default=None, max_length=60000)
 
     @model_validator(mode="after")
     def _needs_a_direction(self):
@@ -1693,6 +1695,7 @@ class ResumeRewriteIn(BaseModel):
 class ResumeRequirementsIn(BaseModel):
     text: str = Field(min_length=8, max_length=12000)   # a job posting, or a typed direction
     resume_id: Optional[int] = None
+    resume_text: Optional[str] = Field(default=None, max_length=60000)   # the editor's text, saved or not
 
 
 class AchievementDraftIn(BaseModel):

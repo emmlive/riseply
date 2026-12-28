@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, SavedResume } from "@/lib/api";
 import ResumeLivePreview from "@/components/ResumeLivePreview";
-import ResumeRewrite from "@/components/ResumeRewrite";
+import ResumeRewrite, { Requirements, Reqs } from "@/components/ResumeRewrite";
 import ResumeDownload from "@/components/ResumeDownload";
 
 export default function ResumePage() {
@@ -28,6 +28,13 @@ export default function ResumePage() {
   const [updOn, setUpdOn] = useState<Record<number, boolean>>({});
   const [updBusy, setUpdBusy] = useState(false);
   const [updError, setUpdError] = useState("");
+  // A pasted job posting in the same box: check it free, then update the text below for the job (with Undo).
+  const [jdReqs, setJdReqs] = useState<{ reqs: Reqs; title: string } | null>(null);
+  const [jdBusy, setJdBusy] = useState<"" | "check" | "update">("");
+  const [jdBefore, setJdBefore] = useState<string | null>(null);
+  const [seed, setSeed] = useState<{ key: number; posting: string }>({ key: 0, posting: "" });
+  const looksLikePosting = (t: string) => t.trim().length >= 300 && (t.trim().split("\n").length >= 4 || /requirements|qualifications|responsibilities|must[- ]have|nice to have|preferred|you will|we are looking/i.test(t));
+  const isPosting = looksLikePosting(updReq);
   // "Add an achievement": a rough note becomes one bullet the person approves and places.
   const [achNote, setAchNote] = useState("");
   const [ach, setAch] = useState<{ bullet: string; points: { label: string }[]; suggested: number | null; tip: string } | null>(null);
@@ -244,6 +251,46 @@ export default function ResumePage() {
     }
   }
 
+  async function checkPosting() {
+    if (jdBusy) return;
+    setJdBusy("check"); setUpdError("");
+    try {
+      const reqs = await api<Reqs>("/resumes/requirements", { method: "POST", body: JSON.stringify({ text: updReq.trim(), resume_text: resumeText }) });
+      setJdReqs({ reqs, title: "What it asks for, against the resume below" });
+    } catch (e) {
+      setUpdError(e instanceof Error ? e.message : "Couldn't check that. Try again.");
+    } finally {
+      setJdBusy("");
+    }
+  }
+
+  async function updateForPosting() {
+    if (jdBusy) return;
+    setJdBusy("update"); setUpdError("");
+    try {
+      const out = await api<{ resume_text: string; requirements?: Reqs | null }>("/resumes/rewrite", {
+        method: "POST", body: JSON.stringify({ posting: updReq.trim(), resume_text: resumeText, keep: "fit" }),
+      });
+      setJdBefore(resumeText);
+      setResumeText(out.resume_text); setSaved(false);
+      if (out.requirements) setJdReqs({ reqs: out.requirements, title: "What it asks for, against your updated resume" });
+      setNote("Updated for this job. Read the text below, fix anything that isn't right, then press Save resume. Undo puts back what you had.");
+    } catch (e) {
+      setUpdError(e instanceof Error ? e.message : "Couldn't update your resume. Try again.");
+    } finally {
+      setJdBusy("");
+    }
+  }
+
+  function undoPosting() {
+    if (jdBefore === null) return;
+    setResumeText(jdBefore); setJdBefore(null); setNote("Put back what you had."); setSaved(false);
+  }
+
+  function copyForPosting() {
+    setSeed({ key: seed.key + 1, posting: updReq.trim() });
+  }
+
   async function applyUpdate() {
     if (!upd) return;
     const chosen = upd.changes.filter((c) => updOn[c.id]);
@@ -330,7 +377,7 @@ export default function ResumePage() {
         </div>
       )}
 
-      <ResumeRewrite resumes={resumes} onSaved={reloadList} />
+      <ResumeRewrite resumes={resumes} onSaved={reloadList} seed={seed} />
 
       {activeId !== null && (
         <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 12 }}>
@@ -397,15 +444,32 @@ export default function ResumePage() {
         <p className="hint" style={{ margin: "0 0 8px" }}>
           Say what changed, one change per line. For example: <em>Discover Financial Services is now Capital One</em>, <em>remove the Primavera bullet</em>,
           <em> add: led the access review, cut exceptions by 30%</em>. You&rsquo;ll see exactly what would change before anything does.
-          Renames and removals cost nothing.
+          Renames and removals cost nothing. You can also paste a whole job posting here.
         </p>
-        <textarea rows={3} maxLength={1200} value={updReq} onChange={(e) => { setUpdReq(e.target.value); setUpd(null); }}
+        <textarea rows={isPosting ? 8 : 3} maxLength={12000} value={updReq} onChange={(e) => { setUpdReq(e.target.value); setUpd(null); setJdReqs(null); }}
                   aria-label="What changed" placeholder={"Discover Financial Services is now Capital One\nadd: led the access review, cut exceptions by 30%"} />
-        <div style={{ margin: "8px 0" }}>
-          <button className="btn btn-primary btn-sm" onClick={planUpdate} disabled={updBusy || updReq.trim().length < 3}>
-            {updBusy ? "Reading…" : "Preview the changes"}
-          </button>
-        </div>
+        {isPosting ? (
+          <div style={{ margin: "8px 0" }}>
+            <p className="hint" style={{ margin: "0 0 6px" }}>
+              This looks like a job posting. Riseply sorts it into must-haves and nice-to-haves and compares them with the resume below.
+              It only brings forward what your resume already shows. It never adds experience you don&rsquo;t have.
+            </p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button className="btn btn-ghost btn-sm" onClick={checkPosting} disabled={!!jdBusy}>{jdBusy === "check" ? "Checking…" : "Check what it asks for (free)"}</button>
+              <button className="btn btn-primary btn-sm" onClick={updateForPosting} disabled={!!jdBusy}>{jdBusy === "update" ? "Updating…" : "Update my resume for this job"}</button>
+              <button className="btn btn-ghost btn-sm" onClick={copyForPosting} disabled={!!jdBusy}>Keep this one, make a separate copy</button>
+              {jdBefore !== null && <button className="btn btn-ghost btn-sm" onClick={undoPosting}>Undo the update</button>}
+            </div>
+            {jdReqs && <Requirements reqs={jdReqs.reqs} title={jdReqs.title} />}
+          </div>
+        ) : (
+          <div style={{ margin: "8px 0" }}>
+            <button className="btn btn-primary btn-sm" onClick={planUpdate} disabled={updBusy || updReq.trim().length < 3 || updReq.length > 1200}>
+              {updBusy ? "Reading…" : "Preview the changes"}
+            </button>
+          </div>
+        )}
+        {!isPosting && updReq.length > 1200 && <p className="hint">That&rsquo;s too long for a list of changes. To use it as a job posting, paste the whole posting with its Requirements section.</p>}
         {updError && <p className="error-text" role="alert">{updError}</p>}
         {upd && (
           <div style={{ border: "1px solid var(--border, #E2E5EA)", borderRadius: 10, padding: 12 }}>

@@ -116,7 +116,8 @@ def check_requirements(
             raise HTTPException(status_code=404, detail="That resume wasn't found. Pick one from your list.")
     else:
         base = db.query(models.Resume).filter_by(user_id=user.id, is_default=True).first()
-    return job_requirements.analyze(payload.text, (base.resume_text if base else user.resume_text) or "")
+    mine = (payload.resume_text or "").strip()
+    return job_requirements.analyze(payload.text, mine or (base.resume_text if base else user.resume_text) or "")
 
 
 @router.post("/update/plan")
@@ -190,7 +191,7 @@ def rewrite_resume(
             raise HTTPException(status_code=404, detail="That resume wasn't found. Pick one from your list.")
     else:
         base = db.query(models.Resume).filter_by(user_id=user.id, is_default=True).first()
-    base_text = ((base.resume_text if base else user.resume_text) or "").strip()
+    base_text = ((payload.resume_text or "").strip() or (base.resume_text if base else user.resume_text) or "").strip()
     base_label = (base.label if base else "") or "My resume"
     if len(base_text) < 80:
         raise HTTPException(status_code=422, detail="Add your resume first, then Riseply can rewrite it.")

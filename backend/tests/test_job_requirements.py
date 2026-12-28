@@ -96,3 +96,16 @@ def test_requirements_endpoint_is_free_and_rewrite_returns_the_new_check(client_
     with patch.object(rr.client.messages, "create", return_value=SimpleNamespace(content=[SimpleNamespace(text=good)])):
         out = client.post("/resumes/rewrite", json={"posting": JD})
     assert out.status_code == 200 and out.json()["requirements"]["summary"]["must_total"] >= 3
+
+
+def test_the_editors_unsaved_text_is_what_gets_checked_and_rewritten(client_user):
+    client, u, db = client_user
+    edited = RES + "\n- Administered Okta single sign-on and provisioning for 4,000 users\n"
+    plain = client.post("/resumes/requirements", json={"text": JD}).json()["summary"]["must_met"]
+    live = client.post("/resumes/requirements", json={"text": JD, "resume_text": edited}).json()["summary"]["must_met"]
+    assert live >= plain
+    good = ("LABEL: IAM\n---\n" + edited + "- Tested SOX controls and NIST CSF mappings across the bank\n" * 3)
+    with patch.object(rr.client.messages, "create", return_value=SimpleNamespace(content=[SimpleNamespace(text=good)])) as m:
+        out = client.post("/resumes/rewrite", json={"posting": JD, "resume_text": edited})
+    assert out.status_code == 200 and "4,000 users" in m.call_args.kwargs["messages"][0]["content"]
+    assert out.json()["base_label"] == "Main"
