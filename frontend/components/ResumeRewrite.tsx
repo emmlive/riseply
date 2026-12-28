@@ -8,7 +8,7 @@ import "./ResumeRewrite.css";
 interface Learned { id: string; title: string; detail: string }
 interface Req { kind: "must" | "nice"; text: string; terms: string[]; found: string[]; missing: string[]; status: "met" | "partial" | "missing" }
 interface Screen { label: string; ok: boolean; detail: string }
-interface Reqs { must: Req[]; nice: Req[]; screening: Screen[]; summary: { must_total: number; must_met: number; nice_total: number; nice_met: number } }
+export interface Reqs { must: Req[]; nice: Req[]; screening: Screen[]; summary: { must_total: number; must_met: number; nice_total: number; nice_met: number } }
 interface Draft { label: string; base_label: string; resume_text: string; requirements?: Reqs | null }
 
 const MARK = { met: "✓", partial: "◐", missing: "✗" } as const;
@@ -16,7 +16,7 @@ const WORD = { met: "Your resume shows this", partial: "Partly shown", missing: 
 
 // What the posting asks for, split into must-haves and nice-to-haves, and which ones the resume shows.
 // A gap is never filled in by Riseply: it is something to learn, build or remember, not to claim.
-function Requirements({ reqs, title }: { reqs: Reqs; title: string }) {
+export function Requirements({ reqs, title }: { reqs: Reqs; title: string }) {
   const has = reqs.must.length || reqs.nice.length || reqs.screening.length;
   if (!has) return <p className="hint">No specific must-haves or nice-to-haves found. Paste the whole posting, with its Requirements and Preferred sections, for a closer check.</p>;
   const group = (name: string, rows: Req[], met: number) => rows.length > 0 && (
@@ -57,7 +57,7 @@ export const REWRITE_EXAMPLE = "Security Architect. Keep every role focused on s
 // Write a new version of one of your resumes, pointed the way you ask. It
 // never adds experience you don't have. You read and edit the draft, name it,
 // and save it as a new resume next to the others.
-export default function ResumeRewrite({ resumes, onSaved }: { resumes: SavedResume[]; onSaved: () => Promise<void> | void }) {
+export default function ResumeRewrite({ resumes, onSaved, seed }: { resumes: SavedResume[]; onSaved: () => Promise<void> | void; seed?: { key: number; posting: string } }) {
   const def = resumes.find((r) => r.is_default) || resumes[0];
   const [baseId, setBaseId] = useState("");
   const [focus, setFocus] = useState("");
@@ -83,6 +83,13 @@ export default function ResumeRewrite({ resumes, onSaved }: { resumes: SavedResu
   if (!def) return null;
 
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id].slice(0, 10)));
+
+  // A posting handed over from the Update box: fill it in and bring this box into view.
+  useEffect(() => {
+    if (!seed?.key) return;
+    setPosting(seed.posting); setChecked(null); setDraft(null); setSaved(""); setError("");
+    document.getElementById("rr-box")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [seed?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hasAsk = focus.trim().length >= 8 || posting.trim().length >= 80;
 
@@ -133,7 +140,7 @@ export default function ResumeRewrite({ resumes, onSaved }: { resumes: SavedResu
   function again() { setDraft(null); setSaved(""); setError(""); }
 
   return (
-    <section className="rr-box" aria-label="Write a new version of your resume">
+    <section id="rr-box" className="rr-box" aria-label="Write a new version of your resume">
       <h3>Write a new version of your resume</h3>
       {!draft && (
         <>
