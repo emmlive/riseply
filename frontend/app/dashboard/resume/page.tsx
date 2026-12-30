@@ -5,6 +5,7 @@ import { api, SavedResume } from "@/lib/api";
 import ResumeLivePreview from "@/components/ResumeLivePreview";
 import ResumeRewrite, { Requirements, Reqs } from "@/components/ResumeRewrite";
 import ResumeDownload from "@/components/ResumeDownload";
+import AtsCheck from "@/components/AtsCheck";
 
 export default function ResumePage() {
   const [resumes, setResumes] = useState<SavedResume[]>([]);
@@ -438,6 +439,8 @@ export default function ResumePage() {
           No original file kept. The extension will attach a plain PDF made from your resume text. Upload your own PDF or Word file above to attach that instead.
         </p>
       )}
+
+      <AtsCheck text={resumeText} onChange={(t, n) => { setResumeText(t); setSaved(false); setNote(n); }} />
 
       <section className="field" style={{ marginBottom: 12 }} aria-label="Update my resume">
         <h3 style={{ margin: "0 0 4px", fontSize: "1rem" }}>Update my resume</h3>
