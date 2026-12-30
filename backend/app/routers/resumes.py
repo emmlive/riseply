@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, defer
 from app.database import get_db
 from app.security import get_current_user
 from app import models, schemas
-from app.services import job_requirements, resume_achievement, resume_facts, resume_update, resume_learning, resume_rewrite, usage
+from app.services import ats_resume, job_requirements, resume_achievement, resume_facts, resume_update, resume_learning, resume_rewrite, usage
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
 
@@ -120,6 +120,19 @@ def check_requirements(
     return job_requirements.analyze(payload.text, mine or (base.resume_text if base else user.resume_text) or "")
 
 
+@router.post("/ats-check")
+def ats_check(payload: schemas.AtsCheckIn, user: models.User = Depends(get_current_user)):
+    """How ready this resume is for applicant tracking systems and a recruiter's first scan: format, wording,
+    key words against a posting (optional), and hard requirements. No AI and nothing is used up."""
+    return ats_resume.check(payload.resume_text, payload.posting)
+
+
+@router.post("/ats-fix")
+def ats_fix(payload: schemas.AtsFixIn, user: models.User = Depends(get_current_user)):
+    """Layout-only repairs (symbols, bullet glyphs, tabs, heading names). Free. Never changes what a sentence says."""
+    return ats_resume.fix(payload.resume_text)
+
+
 @router.post("/update/plan")
 def plan_update(
     payload: schemas.ResumeUpdatePlanIn,
@@ -199,7 +212,7 @@ def rewrite_resume(
     try:
         label, text = resume_rewrite.rewrite(base_text, payload.focus, resume_facts.for_prompt(db, user.id),
                                             resume_learning.lines(db, user.id, payload.learned), payload.keep,
-                                            payload.posting)
+                                            payload.posting, payload.ats)
     except ValueError as e:
         usage.decrement(db, user.id, "resume_rewrite", 1)
         raise HTTPException(status_code=502, detail=f"{e} Your resume is unchanged. Try a shorter direction, or try again.")

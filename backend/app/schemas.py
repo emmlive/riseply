@@ -1684,9 +1684,12 @@ class ResumeRewriteIn(BaseModel):
     keep: Literal["fit", "all", "brief"] = "fit"
     # The text as it is in the editor, saved or not. When given, it is what gets rewritten.
     resume_text: Optional[str] = Field(default=None, max_length=60000)
+    ats: bool = False          # also apply the screening standard (plain sections, verbs, keyword wording)
 
     @model_validator(mode="after")
     def _needs_a_direction(self):
+        if self.ats:
+            return self
         if len(self.focus.strip()) < 8 and len(self.posting.strip()) < 80:
             raise ValueError("Say what the resume should focus on, or paste a job posting.")
         return self
@@ -1696,6 +1699,15 @@ class ResumeRequirementsIn(BaseModel):
     text: str = Field(min_length=8, max_length=12000)   # a job posting, or a typed direction
     resume_id: Optional[int] = None
     resume_text: Optional[str] = Field(default=None, max_length=60000)   # the editor's text, saved or not
+
+
+class AtsCheckIn(BaseModel):
+    resume_text: str = Field(min_length=20, max_length=60000)   # the text as it is in the editor, saved or not
+    posting: str = Field(default="", max_length=12000)          # optional job posting for the keyword check
+
+
+class AtsFixIn(BaseModel):
+    resume_text: str = Field(min_length=20, max_length=60000)
 
 
 class AchievementDraftIn(BaseModel):
